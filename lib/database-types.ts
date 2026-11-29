@@ -375,6 +375,8 @@ export type Database = {
       }
       game_states: {
         Row: {
+          caravan_edges: Json | null
+          caravan_vertices: Json | null
           current_turn: number | null
           dev_deck: Json
           edges: Json
@@ -394,6 +396,8 @@ export type Database = {
           vertices: Json
         }
         Insert: {
+          caravan_edges?: Json | null
+          caravan_vertices?: Json | null
           current_turn?: number | null
           dev_deck: Json
           edges?: Json
@@ -413,6 +417,8 @@ export type Database = {
           vertices?: Json
         }
         Update: {
+          caravan_edges?: Json | null
+          caravan_vertices?: Json | null
           current_turn?: number | null
           dev_deck?: Json
           edges?: Json
