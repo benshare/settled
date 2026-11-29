@@ -110,6 +110,18 @@
 	{
 		"id": "2026-11-28.1",
 		"notes": [
+			"Merchant now also lets you trade with the bank at 3:1 instead of 4:1."
+		]
+	},
+	{
+		"id": "2026-11-28.2",
+		"notes": [
+			"Undoing the end of your turn now uses the same undo arrow as every other action."
+		]
+	},
+	{
+		"id": "2026-11-28.3",
+		"notes": [
 			"New bonus Set 4 is here, with six cards you can enable when creating a game.",
 			"Zealot: at the start of the game, swear to even or odd — hexes of your parity pay double, the rest pay nothing.",
 			"Monk: on a turn you buy nothing, the resources you gather are set aside; keep half of them at the start of your next turn.",

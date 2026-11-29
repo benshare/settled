@@ -191,6 +191,9 @@ export function bankRatesFor(
 	const kinds = playerPortKinds(state, playerIdx)
 	const p = state.players[playerIdx]
 	const isSmith = p?.bonus === 'smith'
+	// The merchant trades with the bank at 3:1 everywhere, as if they owned a
+	// generic port — on top of whatever ports they actually hold.
+	const hasGeneric = kinds.has('3:1') || p?.bonus === 'merchant'
 	// Unchanged from the single-ratio rule: the specialist discount applies
 	// only when the whole give is one stack of their declared resource. A
 	// mixed give loses it.
@@ -201,7 +204,7 @@ export function bankRatesFor(
 
 	for (const r of givers) {
 		const ratios: number[] = [4 + surcharge]
-		if (kinds.has('3:1')) ratios.push(3 + surcharge)
+		if (hasGeneric) ratios.push(3 + surcharge)
 		// A smith may satisfy a brick lock with ore and vice versa, so their
 		// counterpart port counts as this resource's specific port too.
 		const hasSpecific = RESOURCES.some(

@@ -3368,7 +3368,8 @@ function wrapCurioPick(
 	activeIdx: number,
 	thisRollContribution: number
 ): { phase: Phase; players: PlayerState[] } {
-	const owedBefore = (players[activeIdx]?.curioOwed ?? 0) - thisRollContribution
+	const owedBefore =
+		(players[activeIdx]?.curioOwed ?? 0) - thisRollContribution
 	const carried = Math.max(0, thisRollContribution)
 	const nextPlayers = players.map((p, i) => {
 		if (i !== activeIdx) return p
@@ -4294,6 +4295,9 @@ function bankRatesFor(
 	const kinds = playerPortKinds(state, playerIdx)
 	const p = state.players[playerIdx]
 	const isSmith = p?.bonus === 'smith'
+	// The merchant trades with the bank at 3:1 everywhere, as if they owned a
+	// generic port — on top of whatever ports they actually hold.
+	const hasGeneric = kinds.has('3:1') || p?.bonus === 'merchant'
 	// Unchanged from the single-ratio rule: the specialist discount applies
 	// only when the whole give is one stack of their declared resource.
 	const specialty =
@@ -4303,7 +4307,7 @@ function bankRatesFor(
 
 	for (const r of givers) {
 		const ratios: number[] = [4 + surcharge]
-		if (kinds.has('3:1')) ratios.push(3 + surcharge)
+		if (hasGeneric) ratios.push(3 + surcharge)
 		// A smith may satisfy a brick lock with ore and vice versa, so their
 		// counterpart port counts as this resource's specific port too.
 		const hasSpecific = RESOURCES.some(
@@ -9920,7 +9924,12 @@ async function exitRobberChain(
 	// the whole chain, so even the collector's own 7 can't discard it. Innermost
 	// (the roller is never also a magician, so the wrap above is a no-op here).
 	if (from7 && finalState.phase.kind === 'main') {
-		const curioWrap = wrapCurioPick(finalState.phase, finalState.players, roller, 0)
+		const curioWrap = wrapCurioPick(
+			finalState.phase,
+			finalState.players,
+			roller,
+			0
+		)
 		finalState = {
 			...finalState,
 			players: curioWrap.players,
@@ -10931,8 +10940,7 @@ async function handleClaimCurio(
 		return err(400, 'expected curio_pick phase')
 	const meIdx = currentPlayerIndex(game, state, me)
 	if (meIdx === null) return err(403, 'not a participant')
-	if (state.phase.owner !== meIdx)
-		return err(400, 'not your curio pick')
+	if (state.phase.owner !== meIdx) return err(400, 'not your curio pick')
 	const count = state.phase.count
 	const take = body.take
 	if (!Array.isArray(take) || take.length !== count)

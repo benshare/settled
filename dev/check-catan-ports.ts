@@ -592,6 +592,19 @@ function checkCombinationBonuses() {
 		),
 		'the merchant rate needs a single-resource give'
 	)
+	// The merchant also trades with the bank at 3:1, as if holding a generic
+	// port — so 3 wood buys a card, which 4:1 alone could never do.
+	const atThree = bankPartitionFor(
+		merchant,
+		0,
+		hand({ wood: 3 }),
+		hand({ ore: 1 })
+	)
+	assert(!!atThree, 'merchant trades with the bank at 3:1')
+	assert(
+		uniformRatioOf(atThree!) === 3,
+		'the merchant 3:1 trade is charged at 3:1'
+	)
 }
 
 function checkCombinationProvinciality() {

@@ -42,7 +42,6 @@ import {
 	isWeb,
 	sharedStyles,
 	UndoButton,
-	UndoEndTurnButton,
 } from './gameScreenShared'
 
 const PANEL_IN = FadeIn.duration(160)
@@ -108,6 +107,8 @@ export function BottomArea() {
 		onBuildObelisk,
 		onCancelObelisk,
 		onUndo,
+		canUndoEndTurn,
+		onUndoEndTurn,
 		pendingWin,
 	} = useGameScreen()
 
@@ -225,6 +226,8 @@ export function BottomArea() {
 							forgerMustMove={forgerMustMove}
 							canUndo={canUndo}
 							onUndo={onUndo}
+							canUndoEndTurn={canUndoEndTurn}
+							onUndoEndTurn={onUndoEndTurn}
 							devRollTotal={isDev ? devRollTotal : undefined}
 							onDevRollTotalChange={
 								isDev ? setDevRollTotal : undefined
@@ -407,6 +410,8 @@ function MainLoopBar({
 	forgerMustMove,
 	canUndo,
 	onUndo,
+	canUndoEndTurn,
+	onUndoEndTurn,
 	devRollTotal,
 	onDevRollTotalChange,
 }: {
@@ -435,6 +440,11 @@ function MainLoopBar({
 	// screen context — the bar only decides where the arrow sits.
 	canUndo: boolean
 	onUndo: () => void
+	// The just-ended seat's take-back, surfaced as the same undo arrow (a
+	// server round-trip, gated on the server snapshot). Mutually exclusive
+	// with `canUndo` in practice — the ending seat has no queue.
+	canUndoEndTurn: boolean
+	onUndoEndTurn: () => void
 	// Admin testing. `onDevRollTotalChange` is undefined for every normal
 	// seat, which is what hides the force-roll picker.
 	devRollTotal?: number | null
@@ -520,8 +530,14 @@ function MainLoopBar({
 						</Button>
 					</View>
 				)}
-				{canUndo && (
-					<UndoButton submitting={submitting} onPress={onUndo} />
+				{/* One arrow for both undos: the local queue take-back on your
+				    own turn, and the just-ended seat's take-back of ending it
+				    (a server round-trip) while the next player hasn't acted. */}
+				{(canUndo || canUndoEndTurn) && (
+					<UndoButton
+						submitting={submitting}
+						onPress={canUndoEndTurn ? onUndoEndTurn : onUndo}
+					/>
 				)}
 				{isMyTurn && phase.kind === 'main' && (
 					<Button
@@ -532,9 +548,6 @@ function MainLoopBar({
 						End turn
 					</Button>
 				)}
-				{/* Self-gates on the server snapshot: shows only for the seat
-				    that just ended, while the next player hasn't acted. */}
-				<UndoEndTurnButton />
 				{!isMyTurn && (
 					<HonkButton
 						events={(game.events ?? []) as GameEvent[]}
