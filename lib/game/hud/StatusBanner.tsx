@@ -45,6 +45,8 @@ export function StatusBanner() {
 		onHonk,
 		canUndo,
 		onUndo,
+		canUndoEndTurn,
+		onUndoEndTurn,
 		inBonusSelection,
 		isSpectator,
 		placementStage,
@@ -116,13 +118,16 @@ export function StatusBanner() {
 				onHonk={onHonk}
 			/>
 			{/* Same slot, same slimming: rendered only when the server would
-			    accept a take-back of this seat's last action. */}
-			{canUndo && (
+			    accept a take-back. Covers both the local queue undo and the
+			    just-ended seat's take-back of ending its turn — the latter a
+			    server round-trip — so undoing an end turn reads as the same
+			    arrow as every other undo rather than a button over the roll. */}
+			{(canUndo || canUndoEndTurn) && (
 				<UndoButton
 					style={styles.undo}
 					iconSize={13}
 					submitting={submitting}
-					onPress={onUndo}
+					onPress={canUndoEndTurn ? onUndoEndTurn : onUndo}
 				/>
 			)}
 		</View>

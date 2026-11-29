@@ -104,9 +104,12 @@ caller, who is right here). Mirror the "whole columns under the lease" pattern.
 serverState.endTurnUndo.by === meIdx && !isSpectator`, and `onUndoEndTurn`
   (flush-free — nothing is queued; just the network call + spinner). Read off
   `serverState`, not the projection.
-- Surface it as a labelled control (not the silent in-turn arrow) wherever the
-  ender sees the "waiting on <next player>" status — `StatusBanner` (HUD) and the
-  classic `TopArea` status line. **Exact placement + label to confirm.**
+- Surface it as the **same `UndoButton` arrow** as every other undo, not a
+  control of its own. The arrow in the ender's waiting-status surface —
+  `StatusBanner`'s honk/undo slot (HUD) and the `MainLoopBar` / `SpecialBuildBar`
+  arrow (classic) — fires `onUndoEndTurn` when `canUndoEndTurn`, `onUndo`
+  otherwise; the two never coincide (the ending seat has no queue). The phase
+  button is left disabled, not replaced.
 
 ## Autopilot / timeout
 
@@ -128,9 +131,11 @@ window doesn't change who the game waits on; `current_turn` has already moved).
 2. **What closes the window**: the next committed _move_ by anyone (central
    clear in `serve`). The move-neutral set (`honk`, `send_message`,
    `avarice_discard`, `clear_timeout`) keeps it open.
-3. **UI**: a labelled "Undo end turn" button in the ender's waiting-status
-   surface (HUD `StatusBanner` + classic `TopArea`), distinct from the silent
-   in-turn undo arrow.
+3. **UI**: the same undo arrow as every other undo, in the ender's
+   waiting-status surface (HUD `StatusBanner` + classic `MainLoopBar` /
+   `SpecialBuildBar`); it reuses the in-turn undo arrow's slot rather than
+   overriding the phase/roll button. (Superseded the original labelled "Undo
+   end turn" button at the user's request.)
 4. **Special build (5-6p)**: offer undo uniformly — until someone acts — whether
    end turn opened a `special_build` phase or went straight to the next roll.
 

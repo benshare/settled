@@ -28,7 +28,6 @@ import {
 	DieFaceView,
 	sharedStyles,
 	UndoButton,
-	UndoEndTurnButton,
 } from './gameScreenShared'
 
 export function TopArea() {
@@ -75,6 +74,8 @@ export function TopArea() {
 		onEndSpecialBuild,
 		onHonk,
 		onUndo,
+		canUndoEndTurn,
+		onUndoEndTurn,
 		onInvest,
 		robberDraftHex,
 		isMyActiveTurn,
@@ -297,6 +298,8 @@ export function TopArea() {
 								onDone={onEndSpecialBuild}
 								onHonk={onHonk}
 								onUndo={onUndo}
+								canUndoEndTurn={canUndoEndTurn}
+								onUndoEndTurn={onUndoEndTurn}
 							/>
 						)}
 					</>
@@ -525,6 +528,8 @@ function SpecialBuildBar({
 	onDone,
 	onHonk,
 	onUndo,
+	canUndoEndTurn,
+	onUndoEndTurn,
 }: {
 	game: Game
 	gameState: GameState
@@ -537,6 +542,9 @@ function SpecialBuildBar({
 	onDone: () => void
 	onHonk: () => void
 	onUndo: () => void
+	// The just-ended seat's take-back, surfaced as the same undo arrow.
+	canUndoEndTurn: boolean
+	onUndoEndTurn: () => void
 }) {
 	const phase = gameState.phase
 	if (phase.kind !== 'special_build') return null
@@ -553,12 +561,15 @@ function SpecialBuildBar({
 						? 'Special build — build or buy a dev card'
 						: `Special build — ${actorName} is building`}
 				</Text>
-				{canUndo && (
-					<UndoButton submitting={submitting} onPress={onUndo} />
+				{/* One arrow for both undos: your own queue take-back, and the
+				    take-back of ending the turn into this special-build phase
+				    (a server round-trip) until someone acts. */}
+				{(canUndo || canUndoEndTurn) && (
+					<UndoButton
+						submitting={submitting}
+						onPress={canUndoEndTurn ? onUndoEndTurn : onUndo}
+					/>
 				)}
-				{/* Self-gates: the seat that ended the turn into this special-build
-				    phase can still take it back until someone acts. */}
-				<UndoEndTurnButton />
 				{isMe ? (
 					<Button onPress={onDone} loading={submitting}>
 						Done building

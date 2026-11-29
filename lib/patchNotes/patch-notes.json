@@ -106,5 +106,17 @@
 		"notes": [
 			"Curio Collector now scales: you get three picks for each resource you collect on a 2 or 12. They arrive at the start of your next turn, after you roll, so a 7 can't take them first."
 		]
+	},
+	{
+		"id": "2026-11-28.1",
+		"notes": [
+			"Merchant now also lets you trade with the bank at 3:1 instead of 4:1."
+		]
+	},
+	{
+		"id": "2026-11-28.2",
+		"notes": [
+			"Undoing the end of your turn now uses the same undo arrow as every other action."
+		]
 	}
 ]

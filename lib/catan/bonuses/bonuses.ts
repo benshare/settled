@@ -14,7 +14,7 @@ export const BONUS_POOL: readonly Bonus[] = [
 		id: 'merchant',
 		title: 'Merchant',
 		description:
-			'When you use a port, you may pay N extra of the input resource to receive N extra resources of your choice.',
+			'You may trade with the bank at 3:1 instead of 4:1. When you use a port, you may also pay N extra of the input resource to receive N extra resources of your choice.',
 		clarifications: [],
 		icon: 'cart-outline',
 		set: '3',

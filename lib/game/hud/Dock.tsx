@@ -31,7 +31,7 @@ import {
 } from '@/lib/catan/ShepherdSwapPicker'
 import { TradePanel } from '@/lib/catan/TradePanel'
 import { monopolyCap } from '@/lib/catan/types'
-import { UndoButton, UndoEndTurnButton } from '@/lib/game/gameScreenShared'
+import { UndoButton } from '@/lib/game/gameScreenShared'
 import {
 	useGameScreen,
 	type PlacementStage,
@@ -389,7 +389,6 @@ function PrimaryAction() {
 		openRitual,
 		setShepherdOpen,
 		pendingWin,
-		canUndoEndTurn,
 	} = ctx
 	if (!game || !gameState) return null
 	const phase = gameState.phase
@@ -439,16 +438,10 @@ function PrimaryAction() {
 		)
 	}
 
-	// The seat that just ended its turn sees the take-back in place of the
-	// disabled, not-their-turn phase button, until the next player acts (roll
-	// or special build). See `.claude/specs/end-turn-undo.md`.
-	if (canUndoEndTurn) {
-		return (
-			<View style={[styles.actionCol, styles.actionSlot]}>
-				<UndoEndTurnButton size="small" style={styles.phaseButton} />
-			</View>
-		)
-	}
+	// The seat that just ended its turn takes it back via the undo arrow on the
+	// status banner, the same as every other undo — so here the phase button
+	// just sits disabled (not their turn) like it would for anyone waiting. See
+	// `.claude/specs/end-turn-undo.md`.
 
 	// Everything past here is the main game loop (roll / main / special build).
 	// Any other phase is a board sub-phase with no dock control.
