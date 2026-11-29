@@ -49,6 +49,8 @@ export function BuildTradeBar({
 	superCityActive,
 	fenceEnabled,
 	fenceActive,
+	obeliskEnabled,
+	obeliskActive,
 	accountantEnabled,
 	accountantActive,
 	investorEnabled,
@@ -58,13 +60,14 @@ export function BuildTradeBar({
 	onBuyCarpenterVP,
 	onSelectSuperCity,
 	onSelectFence,
+	onSelectObelisk,
 	onAccountant,
 	onInvest,
 }: {
 	// The board tool currently armed. `liquidate` is the accountant's and is
 	// reflected by `accountantActive`, not by any icon in the build row — it's
 	// accepted here only so callers can pass their tool state straight through.
-	active: BuildKind | 'super_city' | 'fence' | 'liquidate' | null
+	active: BuildKind | 'super_city' | 'obelisk' | 'fence' | 'liquidate' | null
 	enabled: BuildEnablement
 	// Per-kind curse hint: when present, the button shows a curse-icon badge
 	// and a tooltip with the reason, even if the button is also disabled for
@@ -97,6 +100,10 @@ export function BuildTradeBar({
 	// Boolean = a fence is affordable and some edge is legal.
 	fenceEnabled?: boolean
 	fenceActive?: boolean
+	// High-priest-bonus-only board tool. Undefined = not a high priest and
+	// hidden. Boolean = a settlement is convertible and the hand holds ten.
+	obeliskEnabled?: boolean
+	obeliskActive?: boolean
 	// Accountant-bonus-only board tool. Undefined = not accountant and hidden.
 	// Boolean = at least one piece is liquidatable.
 	accountantEnabled?: boolean
@@ -112,6 +119,7 @@ export function BuildTradeBar({
 	onBuyCarpenterVP?: () => void
 	onSelectSuperCity?: () => void
 	onSelectFence?: () => void
+	onSelectObelisk?: () => void
 	onAccountant?: () => void
 	onInvest?: () => void
 }) {
@@ -157,6 +165,14 @@ export function BuildTradeBar({
 					active={!!fenceActive}
 					color={color}
 					onPress={() => onSelectFence?.()}
+				/>
+			)}
+			{obeliskEnabled !== undefined && (
+				<ObeliskButton
+					enabled={obeliskEnabled}
+					active={!!obeliskActive}
+					color={color}
+					onPress={() => onSelectObelisk?.()}
 				/>
 			)}
 			{accountantEnabled !== undefined && (
@@ -425,6 +441,57 @@ function SuperCityButton({
 				]}
 			>
 				Super
+			</Text>
+			{active && (
+				<View style={styles.cancelBadge}>
+					<Ionicons name="close" size={12} color={colors.white} />
+				</View>
+			)}
+		</Pressable>
+	)
+}
+
+function ObeliskButton({
+	enabled,
+	active,
+	color,
+	onPress,
+}: {
+	enabled: boolean
+	active: boolean
+	color: string
+	onPress: () => void
+}) {
+	const interactive = enabled || active
+	return (
+		<Pressable
+			disabled={!interactive}
+			onPress={onPress}
+			style={({ pressed }) => [
+				styles.iconBtn,
+				styles.superCityBtn,
+				active && { borderColor: color, borderWidth: 2 },
+				!interactive && styles.iconBtnDisabled,
+				pressed && interactive && styles.pressed,
+			]}
+			accessibilityLabel={
+				active
+					? 'Cancel Obelisk'
+					: 'High priest: raise an Obelisk (discard 10)'
+			}
+		>
+			<Ionicons
+				name="prism"
+				size={20}
+				color={interactive ? colors.white : colors.textMuted}
+			/>
+			<Text
+				style={[
+					styles.carpenterCostLabel,
+					!interactive && { color: colors.textMuted },
+				]}
+			>
+				Obelisk
 			</Text>
 			{active && (
 				<View style={styles.cancelBadge}>

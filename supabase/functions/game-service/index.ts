@@ -296,6 +296,23 @@ type SkipMagicBody = {
 	action: 'skip_magic'
 	game_id: string
 }
+type DeclareZealotBody = {
+	action: 'declare_zealot'
+	game_id: string
+	parity: unknown
+}
+type MonkKeepBody = {
+	action: 'monk_keep'
+	game_id: string
+	keep: unknown
+}
+type SlotBuildChoiceBody = {
+	action: 'slot_build_choice'
+	game_id: string
+	item: unknown
+	edge?: string
+	vertex?: string
+}
 type VoluntaryDiscardBody = {
 	// Legacy `avarice_discard` is still accepted off the wire (older clients,
 	// queued drafts) and routed to the same handler.
@@ -363,6 +380,9 @@ type Body =
 	| InvestBody
 	| CastMagicBody
 	| SkipMagicBody
+	| DeclareZealotBody
+	| MonkKeepBody
+	| SlotBuildChoiceBody
 	| VoluntaryDiscardBody
 	| BatchBody
 	| RunTimeoutsBody
@@ -686,7 +706,7 @@ function deriveAdjacentEdges(
 
 // --- Game state shapes (duplicated from lib/catan/types) -------------------
 
-type VertexBuilding = 'settlement' | 'city' | 'super_city'
+type VertexBuilding = 'settlement' | 'city' | 'super_city' | 'obelisk'
 
 type VertexState =
 	| { occupied: false }
@@ -745,6 +765,15 @@ type PlayerState = {
 	// Spawned haunt ghosts — off `vertices` so they can share a corner and
 	// never block anything. Read through producersAt.
 	ghosts?: Vertex[]
+	// Set 4 zealot: declared even/odd parity (post_placement).
+	zealotParity?: 'even' | 'odd'
+	// Set 4 monk: no-purchase window open + the set-aside production copies.
+	monkCollecting?: boolean
+	monkCopies?: ResourceHand
+	// Set 4 slot_jockey: 7-counter (resets to 0 on jackpot at 3).
+	slotCounter?: number
+	// Set 4 monk: any purchase this turn (clears on end_turn).
+	builtThisTurn?: boolean
 	// Admin testing flag, set by hand in the row. Lets this seat name its own
 	// dice total on `roll` (see handleRoll).
 	dev?: boolean
@@ -1317,6 +1346,12 @@ type BonusId =
 	| 'magician'
 	| 'forger'
 	| 'haunt'
+	| 'zealot'
+	| 'monk'
+	| 'caravaner'
+	| 'mad_scientist'
+	| 'slot_jockey'
+	| 'high_priest'
 type CurseId =
 	| 'age'
 	| 'decadence'
@@ -1358,6 +1393,12 @@ const BONUS_IDS: readonly BonusId[] = [
 	'magician',
 	'forger',
 	'haunt',
+	'zealot',
+	'monk',
+	'caravaner',
+	'mad_scientist',
+	'slot_jockey',
+	'high_priest',
 ]
 const CURSE_IDS: readonly CurseId[] = [
 	'age',
@@ -1400,7 +1441,7 @@ function handChosenCurse(hand: SelectBonusHand): CurseId | null {
 // Which set each bonus belongs to. Must stay in sync with
 // lib/catan/bonuses/bonuses.ts. Used to filter the draw pool by
 // config.bonusSets when dealing.
-const BONUS_SET_OF: Record<BonusId, '1' | '2' | '3'> = {
+const BONUS_SET_OF: Record<BonusId, '1' | '2' | '3' | '4'> = {
 	specialist: '1',
 	merchant: '3',
 	gambler: '1',
@@ -1428,6 +1469,12 @@ const BONUS_SET_OF: Record<BonusId, '1' | '2' | '3'> = {
 	magician: '3',
 	forger: '2',
 	haunt: '3',
+	zealot: '4',
+	monk: '4',
+	caravaner: '4',
+	mad_scientist: '4',
+	slot_jockey: '4',
+	high_priest: '4',
 }
 
 // Bonus / curse pairings that shouldn't be dealt together. Mirror of
@@ -1722,6 +1769,7 @@ type Phase =
 				specialist: number[]
 				explorer?: Partial<Record<number, number>>
 				haunt?: number[]
+				zealot?: number[]
 			}
 	  }
 	// `altDice` is the gambler's second option at a 5-6 player table: both
@@ -1775,6 +1823,18 @@ type Phase =
 			// phase; empty whenever the roll was a 7.
 			pendingGain?: ResourceHand
 	  }
+	// Set 4 monk: deferred keep-pick, opened when the monk's own roll resolves to
+	// `main` with set-aside copies. Keeps ⌈half⌉ of `pool` via `monk_keep`.
+	| {
+			kind: 'monk_pick'
+			resume: Phase
+			owner: number
+			pool: ResourceHand
+			keep: number
+	  }
+	// Set 4 slot_jockey: free build opened the moment a 7 resolves when the
+	// jockey's counter reached 3. `owner` builds one item free, then `resume`.
+	| { kind: 'slot_build'; resume: Phase; owner: number }
 	// Special build phase (5-6 player games). queue[0] acts; end_special_build
 	// pops the head; empty → roll for the already-advanced current_turn.
 	| { kind: 'special_build'; queue: number[] }
@@ -1794,6 +1854,15 @@ type GameState = {
 	ports?: Port[]
 	// Set 3 fencer: edge → owning fencer player index (reserved road spots).
 	fenceTokens?: Partial<Record<Edge, number>>
+	// Set 4 caravaner: pieces co-located on another player's — kept off the base
+	// maps so only the caravaner's own reads see them. Mirror of lib/catan/types.
+	caravanVertices?: Partial<
+		Record<
+			Vertex,
+			{ player: number; building: VertexBuilding; placedTurn: number }
+		>
+	>
+	caravanEdges?: Partial<Record<Edge, { player: number; placedTurn: number }>>
 	config: GameConfig
 	devDeck: DevCardId[]
 	largestArmy: number | null
@@ -1830,29 +1899,51 @@ function vertexStateOf(state: GameState, v: Vertex): VertexState {
 
 // Mirrors lib/catan/types.producersAt: the real building plus any haunt
 // ghosts on a corner.
+function buildingBase(building: VertexBuilding): number {
+	return building === 'super_city'
+		? 3
+		: building === 'city' || building === 'obelisk'
+			? 2
+			: 1
+}
+
 function producersAt(
-	state: Pick<GameState, 'vertices' | 'players'>,
+	state: Pick<GameState, 'vertices' | 'players' | 'caravanVertices'>,
 	vertex: Vertex
 ): { player: number; base: number }[] {
 	const out: { player: number; base: number }[] = []
 	const vs = state.vertices[vertex]
 	if (vs?.occupied) {
-		out.push({
-			player: vs.player,
-			base:
-				vs.building === 'super_city'
-					? 3
-					: vs.building === 'city'
-						? 2
-						: 1,
-		})
+		out.push({ player: vs.player, base: buildingBase(vs.building) })
 	}
+	const cv = state.caravanVertices?.[vertex]
+	if (cv) out.push({ player: cv.player, base: buildingBase(cv.building) })
 	state.players.forEach((p, i) => {
 		for (const g of p.ghosts ?? []) {
 			if (g === vertex) out.push({ player: i, base: 1 })
 		}
 	})
 	return out
+}
+
+function ownsRoadFor(
+	state: Pick<GameState, 'edges' | 'caravanEdges'>,
+	playerIdx: number,
+	edge: Edge
+): boolean {
+	const es = state.edges[edge]
+	if (es?.occupied && es.player === playerIdx) return true
+	return state.caravanEdges?.[edge]?.player === playerIdx
+}
+
+function ownsVertexFor(
+	state: Pick<GameState, 'vertices' | 'caravanVertices'>,
+	playerIdx: number,
+	vertex: Vertex
+): boolean {
+	const vs = state.vertices[vertex]
+	if (vs?.occupied && vs.player === playerIdx) return true
+	return state.caravanVertices?.[vertex]?.player === playerIdx
 }
 
 function edgeStateOf(state: GameState, e: Edge): EdgeState {
@@ -2017,6 +2108,9 @@ function roadCountFor(state: GameState, playerIdx: number): number {
 	for (const e of Object.values(state.edges)) {
 		if (e?.occupied && e.player === playerIdx) n++
 	}
+	for (const r of Object.values(state.caravanEdges ?? {})) {
+		if (r?.player === playerIdx) n++
+	}
 	return n
 }
 
@@ -2031,6 +2125,9 @@ function settlementCountFor(state: GameState, playerIdx: number): number {
 			n++
 		}
 	}
+	for (const v of Object.values(state.caravanVertices ?? {})) {
+		if (v?.player === playerIdx && v.building === 'settlement') n++
+	}
 	return n
 }
 
@@ -2038,6 +2135,9 @@ function cityCountFor(state: GameState, playerIdx: number): number {
 	let n = 0
 	for (const v of Object.values(state.vertices)) {
 		if (v?.occupied && v.player === playerIdx && v.building === 'city') n++
+	}
+	for (const v of Object.values(state.caravanVertices ?? {})) {
+		if (v?.player === playerIdx && v.building === 'city') n++
 	}
 	return n
 }
@@ -2093,6 +2193,8 @@ const VOLUNTARY_DISCARD_PHASES: Record<Phase['kind'], boolean> = {
 	curio_pick: true,
 	forger_pick: true,
 	magician_pick: true,
+	monk_pick: true,
+	slot_build: true,
 	special_build: true,
 	game_over: false,
 }
@@ -2342,6 +2444,17 @@ function underdogMultiplierFor(
 	return 1
 }
 
+// Zealot: hexes of the declared parity produce double, the other parity
+// nothing. Non-zealot (or undeclared) → 1.
+function zealotMultiplierFor(
+	p: PlayerState | undefined,
+	hexNumber: number
+): 0 | 1 | 2 {
+	if (p?.bonus !== 'zealot' || !p.zealotParity) return 1
+	const hexEven = hexNumber % 2 === 0
+	return (p.zealotParity === 'even') === hexEven ? 2 : 0
+}
+
 // Mirror of lib/catan/roll.distributeResources, including its plutocrat bump.
 // Only the magician's phantom production reads it now — the real roll path
 // sums `distributeResourcesByHex` instead, and applies plutocrat itself once
@@ -2367,7 +2480,8 @@ function distributeResources(
 				state.players[player]?.bonus,
 				hd.number
 			)
-			const gain = base * mult
+			const zmult = zealotMultiplierFor(state.players[player], hd.number)
+			const gain = base * mult * zmult
 			const hand =
 				result[player] ??
 				(result[player] = {
@@ -2411,6 +2525,7 @@ function gainsFromHex(
 			state.players[player]?.bonus,
 			hd.number
 		)
+		const zmult = zealotMultiplierFor(state.players[player], hd.number)
 		const hand =
 			perPlayer[player] ??
 			(perPlayer[player] = {
@@ -2420,7 +2535,7 @@ function gainsFromHex(
 				wheat: 0,
 				ore: 0,
 			})
-		hand[hd.resource] += base * mult
+		hand[hd.resource] += base * mult * zmult
 	}
 	return perPlayer
 }
@@ -2575,6 +2690,30 @@ function deductHand(hand: ResourceHand, cost: ResourceHand): ResourceHand {
 	return out
 }
 
+// A caravaner may build a COPY of another player's piece on an edge/vertex they
+// already occupy. Only that exact co-location is unlocked. Mirror of build.ts.
+function caravanerCanCoLocateRoad(
+	state: GameState,
+	playerIdx: number,
+	edge: Edge
+): boolean {
+	if (state.players[playerIdx]?.bonus !== 'caravaner') return false
+	const es = edgeStateOf(state, edge)
+	if (!es.occupied || es.player === playerIdx) return false
+	return state.caravanEdges?.[edge] === undefined
+}
+
+function caravanerCanCoLocateSettlement(
+	state: GameState,
+	playerIdx: number,
+	vertex: Vertex
+): boolean {
+	if (state.players[playerIdx]?.bonus !== 'caravaner') return false
+	const vs = vertexStateOf(state, vertex)
+	if (!vs.occupied || vs.player === playerIdx) return false
+	return state.caravanVertices?.[vertex] === undefined
+}
+
 // `fencesChain` lets the player's own fences extend the network, which is the
 // one difference between fence and road placement. Mirror of build.connectsVia.
 function connectsVia(
@@ -2585,14 +2724,12 @@ function connectsVia(
 	fencesChain: boolean
 ): boolean {
 	const vs = vertexStateOf(state, vertex)
-	if (vs.occupied) return vs.player === playerIdx
+	if (vs.occupied) return ownsVertexFor(state, playerIdx, vertex)
 	for (const e of boardFor(state.variant).adjacentEdges[vertex]) {
 		if (e === edge) continue
 		const es = edgeStateOf(state, e)
-		if (es.occupied) {
-			if (es.player === playerIdx) return true
-			continue
-		}
+		if (ownsRoadFor(state, playerIdx, e)) return true
+		if (es.occupied) continue
 		if (fencesChain && isOwnFence(state, e, playerIdx)) return true
 	}
 	return false
@@ -2603,7 +2740,17 @@ function isValidBuildRoadEdge(
 	playerIdx: number,
 	edge: Edge
 ): boolean {
-	if (edgeStateOf(state, edge).occupied) return false
+	if (edgeStateOf(state, edge).occupied) {
+		// The only way onto an occupied edge is a caravaner laying their road
+		// alongside another player's.
+		if (!caravanerCanCoLocateRoad(state, playerIdx, edge)) return false
+		if (!canBuildMoreRoads(state, playerIdx)) return false
+		const [a, b] = edgeEndpoints(edge)
+		return (
+			connectsVia(state, playerIdx, edge, a, false) ||
+			connectsVia(state, playerIdx, edge, b, false)
+		)
+	}
 	// A fence (fencer bonus) reserves the edge for its owner.
 	if (isFenceReservedAgainst(state, edge, playerIdx)) return false
 	// Overbuilding your own fence is supply-neutral, so it survives the cap.
@@ -2642,16 +2789,17 @@ function isValidBuildSettlementVertex(
 	vertex: Vertex
 ): boolean {
 	if (!canBuildMoreSettlements(state, playerIdx)) return false
-	if (vertexStateOf(state, vertex).occupied) return false
+	if (vertexStateOf(state, vertex).occupied) {
+		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex)) return false
+	}
 	for (const n of boardFor(state.variant).neighborVertices[vertex]) {
 		if (vertexStateOf(state, n).occupied) return false
 	}
 	if (!canPlaceUnderPower(state, playerIdx, vertex)) return false
 	if (!settlementKeepsYouthOK(state, playerIdx, vertex)) return false
-	return boardFor(state.variant).adjacentEdges[vertex].some((e) => {
-		const es = edgeStateOf(state, e)
-		return es.occupied && es.player === playerIdx
-	})
+	return boardFor(state.variant).adjacentEdges[vertex].some((e) =>
+		ownsRoadFor(state, playerIdx, e)
+	)
 }
 
 function isValidBuildCityVertex(
@@ -2661,13 +2809,12 @@ function isValidBuildCityVertex(
 ): boolean {
 	if (!canBuildMoreCities(state, playerIdx)) return false
 	const vs = vertexStateOf(state, vertex)
-	if (
-		!vs.occupied ||
-		vs.player !== playerIdx ||
-		vs.building !== 'settlement'
-	) {
-		return false
-	}
+	const ownsBaseSettlement =
+		vs.occupied && vs.player === playerIdx && vs.building === 'settlement'
+	const cv = state.caravanVertices?.[vertex]
+	const ownsCaravanSettlement =
+		cv?.player === playerIdx && cv.building === 'settlement'
+	if (!ownsBaseSettlement && !ownsCaravanSettlement) return false
 	return canPlaceUnderPower(state, playerIdx, vertex)
 }
 
@@ -2840,16 +2987,15 @@ function candidateEdges(
 	const seen = new Set<Edge>()
 	for (const v of boardFor(state.variant).vertices) {
 		const vs = vertexStateOf(state, v)
-		const ownsVertex = vs.occupied && vs.player === meIdx
+		const ownsVertex = ownsVertexFor(state, meIdx, v)
 		const hasAdjOwnPiece = boardFor(state.variant).adjacentEdges[v].some(
 			(e) => {
-				const es = edgeStateOf(state, e)
-				if (es.occupied) return es.player === meIdx
+				if (ownsRoadFor(state, meIdx, e)) return true
 				return fencesChain && isOwnFence(state, e, meIdx)
 			}
 		)
 		if (!ownsVertex && !hasAdjOwnPiece) continue
-		if (vs.occupied && vs.player !== meIdx) continue
+		if (vs.occupied && !ownsVertex) continue
 		for (const e of boardFor(state.variant).adjacentEdges[v]) {
 			if (seen.has(e)) continue
 			seen.add(e)
@@ -2905,8 +3051,7 @@ const LONGEST_ROAD_THRESHOLD = 5
 function longestRoadFor(state: GameState, playerIdx: number): number {
 	const ownEdges: Edge[] = []
 	for (const edge of boardFor(state.variant).edges) {
-		const es = edgeStateOf(state, edge)
-		if (es.occupied && es.player === playerIdx) ownEdges.push(edge)
+		if (ownsRoadFor(state, playerIdx, edge)) ownEdges.push(edge)
 	}
 	if (ownEdges.length === 0) return 0
 
@@ -2936,8 +3081,7 @@ function longestRoadWalk(
 	let best = used.size
 	for (const e of boardFor(state.variant).adjacentEdges[head]) {
 		if (used.has(e)) continue
-		const es = edgeStateOf(state, e)
-		if (!es.occupied || es.player !== playerIdx) continue
+		if (!ownsRoadFor(state, playerIdx, e)) continue
 		const [a, b] = edgeEndpoints(e)
 		const next = a === head ? b : a
 		used.add(e)
@@ -2988,8 +3132,17 @@ function totalVP(state: GameState, playerIdx: number): number {
 	for (const v of Object.values(state.vertices)) {
 		if (v?.occupied && v.player === playerIdx) {
 			vp +=
-				v.building === 'super_city' ? 3 : v.building === 'city' ? 2 : 1
+				v.building === 'super_city'
+					? 3
+					: v.building === 'obelisk'
+						? 5
+						: v.building === 'city'
+							? 2
+							: 1
 		}
+	}
+	for (const v of Object.values(state.caravanVertices ?? {})) {
+		if (v?.player === playerIdx) vp += v.building === 'city' ? 2 : 1
 	}
 	if (state.largestArmy === playerIdx) vp += 2
 	if (state.longestRoad === playerIdx) vp += 2
@@ -3605,6 +3758,170 @@ function resolveHauntGhosts(state: GameState): {
 	})
 	if (spawned.length === 0) return { state, spawned }
 	return { state: { ...state, players }, spawned }
+}
+
+// --- Set 4 bonus helpers (must match lib/catan/bonus) ----------------------
+
+// monk
+function monkWindowOpen(p: PlayerState | undefined): boolean {
+	return p?.bonus === 'monk' && !!p.monkCollecting
+}
+
+function openMonkWindowOnEndTurn(p: PlayerState | undefined): boolean {
+	return p?.bonus === 'monk' && !p.builtThisTurn
+}
+
+function monkKeepCount(pool: ResourceHand): number {
+	return Math.ceil(handTotal(pool) / 2)
+}
+
+function isValidMonkKeep(pool: ResourceHand, keep: ResourceHand): boolean {
+	for (const r of RESOURCES) {
+		if (!Number.isInteger(keep[r]) || keep[r] < 0) return false
+		if (keep[r] > pool[r]) return false
+	}
+	return handTotal(keep) === monkKeepCount(pool)
+}
+
+// mad_scientist
+const MAD_SCIENTIST_EACH = 3
+
+function madScientistWins(p: PlayerState | undefined): boolean {
+	if (p?.bonus !== 'mad_scientist') return false
+	return RESOURCES.every((r) => p.resources[r] >= MAD_SCIENTIST_EACH)
+}
+
+// slot_jockey
+const SLOT_JACKPOT = 3
+
+function slotCounterOf(p: PlayerState | undefined): number {
+	return p?.slotCounter ?? 0
+}
+
+function bumpedSlot(current: number): { counter: number; triggered: boolean } {
+	const next = current + 1
+	if (next >= SLOT_JACKPOT) return { counter: 0, triggered: true }
+	return { counter: next, triggered: false }
+}
+
+// high_priest
+const OBELISK_VP = 5
+const OBELISK_PRODUCTION = 2
+const OBELISK_DISCARD = 10
+
+function controlsNoCity(state: GameState, playerIdx: number): boolean {
+	for (const v of Object.values(state.vertices)) {
+		if (v?.occupied && v.player === playerIdx && v.building === 'city') {
+			return false
+		}
+	}
+	return true
+}
+
+function obeliskCount(state: GameState, playerIdx: number): number {
+	let n = 0
+	for (const v of Object.values(state.vertices)) {
+		if (v?.occupied && v.player === playerIdx && v.building === 'obelisk') {
+			n += 1
+		}
+	}
+	return n
+}
+
+function ownsPlainSettlement(state: GameState, playerIdx: number): boolean {
+	for (const v of Object.values(state.vertices)) {
+		if (
+			v?.occupied &&
+			v.player === playerIdx &&
+			v.building === 'settlement'
+		) {
+			return true
+		}
+	}
+	return false
+}
+
+function canBuildObelisk(state: GameState, playerIdx: number): boolean {
+	const p = state.players[playerIdx]
+	if (p?.bonus !== 'high_priest') return false
+	if (!controlsNoCity(state, playerIdx)) return false
+	if (obeliskCount(state, playerIdx) > 0) return false
+	if (!ownsPlainSettlement(state, playerIdx)) return false
+	return handTotal(p.resources) >= OBELISK_DISCARD
+}
+
+function isValidObeliskDiscard(
+	hand: ResourceHand,
+	discard: ResourceHand
+): boolean {
+	for (const r of RESOURCES) {
+		if (!Number.isInteger(discard[r]) || discard[r] < 0) return false
+		if (discard[r] > hand[r]) return false
+	}
+	return handTotal(discard) === OBELISK_DISCARD
+}
+
+// --- Set 4 roll-chain helpers ----------------------------------------------
+
+// Monk: close the roller's capture window and, if any copies accrued, open the
+// keep-pick over them. Applied at every roll→main exit for the roller — their
+// own roll is the window's last capture, so it closes here whether they rolled
+// a number or a 7.
+function closeMonkWindowWrap(
+	phase: Phase,
+	players: PlayerState[],
+	rollerIdx: number
+): { phase: Phase; players: PlayerState[] } {
+	if (!monkWindowOpen(players[rollerIdx])) return { phase, players }
+	const pool = players[rollerIdx].monkCopies ?? emptyHand()
+	const nextPlayers = players.map((p, i) => {
+		if (i !== rollerIdx) return p
+		const n = { ...p }
+		delete n.monkCollecting
+		delete n.monkCopies
+		return n
+	})
+	if (handTotal(pool) <= 0) return { phase, players: nextPlayers }
+	return {
+		phase: {
+			kind: 'monk_pick',
+			resume: phase,
+			owner: rollerIdx,
+			pool,
+			keep: monkKeepCount(pool),
+		},
+		players: nextPlayers,
+	}
+}
+
+// Slot jockey: bump every jockey's 7-counter. No reset here — the counter is
+// persisted through the robber chain and the reset happens when the free build
+// is granted at the exit (`wrapSlotBuild`).
+function bumpSlotCountersForSeven(players: PlayerState[]): PlayerState[] {
+	return players.map((p) =>
+		p.bonus === 'slot_jockey'
+			? { ...p, slotCounter: slotCounterOf(p) + 1 }
+			: p
+	)
+}
+
+// Slot jockey: at a 7-chain exit, open a free build for every jockey whose
+// counter reached the jackpot (reset to 0), nesting when several triggered.
+function wrapSlotBuild(
+	phase: Phase,
+	players: PlayerState[]
+): { phase: Phase; players: PlayerState[] } {
+	let outPhase = phase
+	let outPlayers = players
+	players.forEach((p, i) => {
+		if (p.bonus === 'slot_jockey' && slotCounterOf(p) >= SLOT_JACKPOT) {
+			outPlayers = outPlayers.map((q, j) =>
+				j === i ? { ...q, slotCounter: 0 } : q
+			)
+			outPhase = { kind: 'slot_build', resume: outPhase, owner: i }
+		}
+	})
+	return { phase: outPhase, players: outPlayers }
 }
 
 function vpCardCountsByPlayer(state: GameState): Record<number, number> {
@@ -4489,6 +4806,11 @@ async function loadGame(
 		fenceTokens:
 			(stateRow.fence_tokens as Partial<Record<Edge, number>> | null) ??
 			undefined,
+		caravanVertices:
+			(stateRow.caravan_vertices as GameState['caravanVertices']) ??
+			undefined,
+		caravanEdges:
+			(stateRow.caravan_edges as GameState['caravanEdges']) ?? undefined,
 		config: game.config as GameConfig,
 		devDeck: (stateRow.dev_deck as DevCardId[] | null) ?? [],
 		largestArmy: (stateRow.largest_army as number | null) ?? null,
@@ -5050,14 +5372,17 @@ function endOfPlacementPhase(state: GameState): Phase {
 	const specialistIdxs: number[] = []
 	const explorerOwed: Partial<Record<number, number>> = {}
 	const hauntIdxs: number[] = []
+	const zealotIdxs: number[] = []
 	state.players.forEach((p, i) => {
 		if (p.bonus === 'specialist') specialistIdxs.push(i)
 		if (p.bonus === 'explorer') explorerOwed[i] = 3
 		if (p.bonus === 'haunt') hauntIdxs.push(i)
+		if (p.bonus === 'zealot') zealotIdxs.push(i)
 	})
 	const explorerHas = Object.keys(explorerOwed).length > 0
 	const hauntHas = hauntIdxs.length > 0
-	if (specialistIdxs.length === 0 && !explorerHas && !hauntHas)
+	const zealotHas = zealotIdxs.length > 0
+	if (specialistIdxs.length === 0 && !explorerHas && !hauntHas && !zealotHas)
 		return { kind: 'roll' }
 	return {
 		kind: 'post_placement',
@@ -5065,6 +5390,7 @@ function endOfPlacementPhase(state: GameState): Phase {
 			specialist: specialistIdxs,
 			...(explorerHas ? { explorer: explorerOwed } : {}),
 			...(hauntHas ? { haunt: hauntIdxs } : {}),
+			...(zealotHas ? { zealot: zealotIdxs } : {}),
 		},
 	}
 }
@@ -5293,15 +5619,26 @@ async function applyRollOutcome(
 				activeIdx,
 				0
 			)
-			const nextPhase = wrapMagicianWindow(
+			// Slot jockey: this friendly 7 both bumps the counter and is itself a
+			// 7-chain exit, so the free build (if any jockey hit the jackpot)
+			// opens right here. Monk: the roller's own 7 closes their window.
+			const bumped = bumpSlotCountersForSeven(curioWrap.players)
+			const magicianPhase = wrapMagicianWindow(
 				curioWrap.phase,
-				{ ...state, players: curioWrap.players },
+				{ ...state, players: bumped },
 				activeIdx,
 				dice
 			)
-			const stateUpdate: Record<string, unknown> = { phase: nextPhase }
-			if (rollEvents.length > 0 || curioWrap.phase.kind === 'curio_pick') {
-				stateUpdate.players = curioWrap.players
+			const slotWrap = wrapSlotBuild(magicianPhase, bumped)
+			const monkWrap = closeMonkWindowWrap(
+				slotWrap.phase,
+				slotWrap.players,
+				activeIdx
+			)
+			const nextPhase = monkWrap.phase
+			const stateUpdate: Record<string, unknown> = {
+				phase: nextPhase,
+				players: monkWrap.players,
 			}
 			const { error: stateErr } = await admin
 				.from('game_states')
@@ -5353,9 +5690,18 @@ async function applyRollOutcome(
 			? { kind: 'discard', resume, pending, from7: true }
 			: { kind: 'move_robber', resume, from7: true }
 
+		// Slot jockey: bump the counter now and persist it; the free build (if a
+		// counter hit the jackpot) opens later, when this 7-chain exits to main
+		// in `exitRobberChain`.
+		const hasSlotJockey = state.players.some(
+			(p) => p.bonus === 'slot_jockey'
+		)
+		const bumped = hasSlotJockey
+			? bumpSlotCountersForSeven(investorResult.players)
+			: investorResult.players
 		const stateUpdate: Record<string, unknown> = { phase: nextPhase }
-		if (rollEvents.length > 0) {
-			stateUpdate.players = investorResult.players
+		if (rollEvents.length > 0 || hasSlotJockey) {
+			stateUpdate.players = bumped
 		}
 		const { error: stateErr } = await admin
 			.from('game_states')
@@ -5462,6 +5808,61 @@ async function applyRollOutcome(
 	})
 	let stateAfter: GameState = { ...state, players: nextPlayers }
 	const events: unknown[] = [...existingEvents]
+
+	// Monk: while a monk's no-purchase window is open, every production gain also
+	// sets a copy aside. Captures on any roll — opponents' rolls through the
+	// window, plus the monk's own roll here, which is the window's last capture.
+	if (options.distributeOnlyTo === undefined) {
+		nextPlayers = nextPlayers.map((p, i) => {
+			const g = gains[i]
+			if (!g || !monkWindowOpen(p)) return p
+			const c = p.monkCopies ?? emptyHand()
+			return {
+				...p,
+				monkCopies: {
+					brick: c.brick + g.brick,
+					wood: c.wood + g.wood,
+					sheep: c.sheep + g.sheep,
+					wheat: c.wheat + g.wheat,
+					ore: c.ore + g.ore,
+				},
+			}
+		})
+		stateAfter = { ...stateAfter, players: nextPlayers }
+	}
+
+	// Mad scientist: starting your turn — just after your own roll — holding
+	// three or more of every resource wins on the spot. Only the non-7 path can
+	// trigger it: a 7 adds no production, so it can never newly complete the set.
+	if (
+		options.distributeOnlyTo === undefined &&
+		madScientistWins(nextPlayers[activeIdx])
+	) {
+		const at = new Date().toISOString()
+		const finalState: GameState = {
+			...stateAfter,
+			players: nextPlayers,
+			phase: { kind: 'game_over' },
+		}
+		const newEvents = events.slice((game.events ?? []).length)
+		const resp = await commitActionWrite(
+			admin,
+			game as unknown as GameRow,
+			{ phase: finalState.phase, players: nextPlayers },
+			[
+				...newEvents,
+				{
+					kind: 'game_complete',
+					winner: activeIdx,
+					at,
+					vpCards: vpCardCountsByPlayer(finalState),
+				},
+			],
+			activeIdx,
+			finalState
+		)
+		return resp ?? json({ ok: true, dice, total })
+	}
 
 	// Investor: the roller collects 1 resource per investment token with the
 	// roll rather than at the top of the turn, so the payout lands after the
@@ -5599,6 +6000,12 @@ async function applyRollOutcome(
 				pendingGain: heldForMagician,
 			}
 		}
+		// Monk: the roller's own roll was the window's last capture — close it
+		// and open the keep-pick over the accumulated copies (a monk is never
+		// also a curio/forger/magician roller, so this wraps cleanly).
+		const monkWrap = closeMonkWindowWrap(nextPhase, nextPlayers, activeIdx)
+		nextPhase = monkWrap.phase
+		nextPlayers = monkWrap.players
 	}
 
 	stateAfter = { ...stateAfter, players: nextPlayers, phase: nextPhase }
@@ -7034,6 +7441,35 @@ function autoActionFor(
 		}
 		case 'magician_pick':
 			return { action: 'skip_magic', game_id: gid }
+		case 'monk_pick': {
+			const pool = phase.pool
+			let left = phase.keep
+			const keep = emptyHand()
+			for (const r of RESOURCES) {
+				while (left > 0 && keep[r] < pool[r]) {
+					keep[r] += 1
+					left -= 1
+				}
+			}
+			return { action: 'monk_keep', game_id: gid, keep }
+		}
+		case 'slot_build': {
+			if (state.devDeck.length > 0)
+				return {
+					action: 'slot_build_choice',
+					game_id: gid,
+					item: 'dev_card',
+				}
+			const e = randomOf(validBuildRoadEdges(state, seat))
+			return e
+				? {
+						action: 'slot_build_choice',
+						game_id: gid,
+						item: 'road',
+						edge: e,
+					}
+				: null
+		}
 		case 'special_build':
 			return { action: 'end_special_build', game_id: gid }
 		case 'game_over':
@@ -7151,6 +7587,8 @@ function autopilotStepFor(
 		case 'special_build':
 		case 'scout_pick':
 		case 'magician_pick':
+		case 'monk_pick':
+		case 'slot_build':
 			return take()
 		case 'post_placement':
 			return { skip: 'post_placement' }
@@ -7214,6 +7652,7 @@ async function applyAutopilotSkip(
 				specialist: phase.pending.specialist.filter((i) => i !== seat),
 				explorer,
 				haunt: (phase.pending.haunt ?? []).filter((i) => i !== seat),
+				zealot: (phase.pending.zealot ?? []).filter((i) => i !== seat),
 			}),
 		}
 	} else if (skip === 'curio' && phase.kind === 'curio_pick') {
@@ -7433,6 +7872,14 @@ async function handleEndTurn(
 		// so a declaration should never still be owed here.
 		if (p.shepherdPending) delete next.shepherdPending
 		if (p.forgerMovedThisTurn) next.forgerMovedThisTurn = false
+		// Monk: if no purchase was made this turn, open the no-purchase window —
+		// production until the monk's next roll accrues copies to keep half of.
+		// Read the pre-reset flag, then clear it for the new turn.
+		if (openMonkWindowOnEndTurn(p)) {
+			next.monkCollecting = true
+			next.monkCopies = emptyHand()
+		}
+		if (p.builtThisTurn) delete next.builtThisTurn
 		return next
 	})
 	const nextRound = state.round + 1
@@ -7661,6 +8108,9 @@ function applyCost(
 		if (p.curse === 'age') {
 			next.cardsSpentThisTurn = (p.cardsSpentThisTurn ?? 0) + size
 		}
+		// Monk's no-purchase window hinges on whether a purchase happened; every
+		// paid build routes through here (free builds skip applyCost).
+		if (p.bonus === 'monk') next.builtThisTurn = true
 		return next
 	})
 }
@@ -7689,6 +8139,7 @@ type LocalAction =
 			smith_swap?: number
 	  }
 	| { action: 'build_super_city'; vertex: Vertex; swap_wheat_to_ore?: number }
+	| { action: 'build_obelisk'; vertex: Vertex; discard: ResourceHand }
 	| { action: 'build_fence'; edge: Edge }
 	| { action: 'bank_trade'; give: ResourceHand; receive: ResourceHand }
 	| { action: 'liquidate'; target: LiquidationTargetBody }
@@ -7760,6 +8211,12 @@ function parseLocalAction(raw: unknown): LocalAction | null {
 						swap_wheat_to_ore: num(o.swap_wheat_to_ore),
 					}
 				: null
+		case 'build_obelisk': {
+			const discard = normalizeHand(o.discard)
+			return vertex && discard
+				? { action: 'build_obelisk', vertex, discard }
+				: null
+		}
 		case 'build_fence':
 			return edge ? { action: 'build_fence', edge } : null
 		case 'bank_trade': {
@@ -7888,6 +8345,8 @@ export function applyLocalAction(
 			return applyBuildCity(state, meIdx, action, at)
 		case 'build_super_city':
 			return applyBuildSuperCity(state, meIdx, action, at)
+		case 'build_obelisk':
+			return applyBuildObelisk(state, meIdx, action, at)
 		case 'build_fence':
 			return applyBuildFence(state, meIdx, action, at)
 		case 'bank_trade':
@@ -8029,23 +8488,37 @@ function applyBuildRoad(
 	if (!isValidBuildRoadEdge(state, meIdx, edge))
 		return { error: 'invalid road' }
 
+	// An already-occupied edge only passes validity for a caravaner laying their
+	// road alongside another player's — it goes to the caravan side-map.
+	const coLocate = edgeStateOf(state, edge).occupied
+	const withRoad = (s: GameState): GameState =>
+		coLocate
+			? {
+					...s,
+					caravanEdges: {
+						...(s.caravanEdges ?? {}),
+						[edge]: { player: meIdx, placedTurn: state.round },
+					},
+				}
+			: {
+					...s,
+					edges: {
+						...s.edges,
+						[edge]: {
+							occupied: true as const,
+							player: meIdx,
+							placedTurn: state.round,
+						},
+					},
+				}
+
 	let nextPlayers = state.players
 	let nextPhase: Phase | null = null
 	if (isRoadBuilding) {
 		// Place speculatively so the follow-up check sees the new edge: a
 		// second free road with nowhere legal to go ends the phase early
 		// rather than stranding the player in it.
-		const afterPlace: GameState = {
-			...state,
-			edges: {
-				...state.edges,
-				[edge]: {
-					occupied: true as const,
-					player: meIdx,
-					placedTurn: state.round,
-				},
-			},
-		}
+		const afterPlace = withRoad(state)
 		const remainingAfter = phase.remaining - 1
 		nextPhase =
 			remainingAfter === 0 || !hasLegalRoadPlacement(afterPlace, meIdx)
@@ -8084,32 +8557,25 @@ function applyBuildRoad(
 		nextPlayers = applyCost(state.players, meIdx, cost)
 	}
 
-	const nextEdges = {
-		...state.edges,
-		[edge]: {
-			occupied: true as const,
-			player: meIdx,
-			placedTurn: state.round,
-		},
-	}
-	// A road over your own fence consumes it, free placements included — a
-	// Road Building road gets no rebate for the fence it eats.
-	let nextFenceTokens = state.fenceTokens
-	if (state.fenceTokens?.[edge] === meIdx) {
-		nextFenceTokens = { ...state.fenceTokens }
-		delete nextFenceTokens[edge]
-	}
-
-	const next: GameState = {
+	let next = withRoad({
 		...state,
 		players: nextPlayers,
-		edges: nextEdges,
-		fenceTokens: nextFenceTokens,
 		phase: nextPhase ?? state.phase,
-	}
-	return finish(next, [{ kind: 'road_built', player: meIdx, edge, at }], at, {
-		recomputeRoads: true,
 	})
+	// A road over your own fence consumes it, free placements included — a
+	// Road Building road gets no rebate for the fence it eats. A co-located
+	// road sits on an occupied edge, never a fence, so this is skipped there.
+	if (!coLocate && state.fenceTokens?.[edge] === meIdx) {
+		const nextFenceTokens = { ...state.fenceTokens }
+		delete nextFenceTokens[edge]
+		next = { ...next, fenceTokens: nextFenceTokens }
+	}
+	return finish(
+		next,
+		[{ kind: 'road_built', player: meIdx, edge, coLocated: coLocate, at }],
+		at,
+		{ recomputeRoads: true }
+	)
 }
 
 function applyBuildSettlement(
@@ -8147,22 +8613,45 @@ function applyBuildSettlement(
 	)
 		return { error: 'age limit reached this turn' }
 
+	// An occupied vertex only passes validity for a caravaner co-locating on
+	// another player's building — it goes to the caravan side-map, invisible to
+	// everyone else's board reads.
+	const coLocate = vertexStateOf(state, vertex).occupied
 	const events: unknown[] = [
-		{ kind: 'settlement_built', player: meIdx, vertex, at },
-	]
-	let next: GameState = {
-		...state,
-		vertices: {
-			...state.vertices,
-			[vertex]: {
-				occupied: true as const,
-				player: meIdx,
-				building: 'settlement' as const,
-				placedTurn: state.round,
-			},
+		{
+			kind: 'settlement_built',
+			player: meIdx,
+			vertex,
+			coLocated: coLocate,
+			at,
 		},
-		players: applyCost(state.players, meIdx, cost),
-	}
+	]
+	let next: GameState = coLocate
+		? {
+				...state,
+				caravanVertices: {
+					...(state.caravanVertices ?? {}),
+					[vertex]: {
+						player: meIdx,
+						building: 'settlement' as const,
+						placedTurn: state.round,
+					},
+				},
+				players: applyCost(state.players, meIdx, cost),
+			}
+		: {
+				...state,
+				vertices: {
+					...state.vertices,
+					[vertex]: {
+						occupied: true as const,
+						player: meIdx,
+						building: 'settlement' as const,
+						placedTurn: state.round,
+					},
+				},
+				players: applyCost(state.players, meIdx, cost),
+			}
 	// A settlement on or next to a haunt player's secret spot spawns their
 	// ghost there.
 	const haunt = resolveHauntGhosts(next)
@@ -8228,27 +8717,46 @@ function applyBuildCity(
 	)
 		return { error: 'age limit reached this turn' }
 
-	const next: GameState = {
-		...state,
-		vertices: {
-			...state.vertices,
-			[vertex]: {
-				occupied: true as const,
-				player: meIdx,
-				building: 'city' as const,
-				placedTurn: state.round,
-			},
-		},
-		players: applyCost(state.players, meIdx, cost),
-	}
+	// A caravaner may upgrade their own co-located settlement in place; it stays
+	// in the side-map. Everyone else upgrades a base settlement.
+	const cv = state.caravanVertices?.[vertex]
+	const isCaravanUpgrade = cv?.player === meIdx && cv.building === 'settlement'
+	const next: GameState = isCaravanUpgrade
+		? {
+				...state,
+				caravanVertices: {
+					...state.caravanVertices,
+					[vertex]: { ...cv, building: 'city' as const },
+				},
+				players: applyCost(state.players, meIdx, cost),
+			}
+		: {
+				...state,
+				vertices: {
+					...state.vertices,
+					[vertex]: {
+						occupied: true as const,
+						player: meIdx,
+						building: 'city' as const,
+						placedTurn: state.round,
+					},
+				},
+				players: applyCost(state.players, meIdx, cost),
+			}
 	// Cities don't touch the road graph.
 	return finish(
 		next,
-		[{ kind: 'city_built', player: meIdx, vertex, at }],
+		[
+			{
+				kind: 'city_built',
+				player: meIdx,
+				vertex,
+				coLocated: isCaravanUpgrade,
+				at,
+			},
+		],
 		at,
-		{
-			recomputeRoads: false,
-		}
+		{ recomputeRoads: false }
 	)
 }
 
@@ -8309,6 +8817,69 @@ function applyBuildSuperCity(
 	return finish(
 		next,
 		[{ kind: 'build_super_city', player: meIdx, vertex, cost, at }],
+		at,
+		{ recomputeRoads: false }
+	)
+}
+
+function applyBuildObelisk(
+	state: GameState,
+	meIdx: number,
+	action: Extract<LocalAction, { action: 'build_obelisk' }>,
+	at: string
+): ApplyResult {
+	// Main-turn only — not a special-build action.
+	const floor = buildFloor(state, meIdx, false)
+	if (floor) return { error: floor }
+	if (
+		!(boardFor(state.variant).vertices as readonly string[]).includes(
+			action.vertex
+		)
+	)
+		return { error: 'unknown vertex' }
+	const vertex = action.vertex
+	const meP = state.players[meIdx]
+	if (meP?.bonus !== 'high_priest') return { error: 'not a high priest' }
+	const vs = vertexStateOf(state, vertex)
+	if (!vs.occupied || vs.player !== meIdx || vs.building !== 'settlement')
+		return { error: 'must upgrade your own settlement' }
+	if (!canBuildObelisk(state, meIdx)) return { error: 'cannot build obelisk' }
+	if (!canPlaceUnderPower(state, meIdx, vertex))
+		return { error: 'power curse blocks this upgrade' }
+
+	const discard = emptyHand()
+	for (const r of RESOURCES) {
+		discard[r] = Math.max(0, Math.floor(action.discard?.[r] ?? 0))
+	}
+	if (!isValidObeliskDiscard(meP.resources, discard))
+		return { error: 'must discard ten cards' }
+
+	const next: GameState = {
+		...state,
+		vertices: {
+			...state.vertices,
+			[vertex]: {
+				occupied: true as const,
+				player: meIdx,
+				building: 'obelisk' as const,
+				placedTurn: state.round,
+			},
+		},
+		players: state.players.map((p, i) =>
+			i === meIdx ? { ...p, resources: deductHand(p.resources, discard) } : p
+		),
+	}
+	return finish(
+		next,
+		[
+			{
+				kind: 'obelisk_built',
+				player: meIdx,
+				vertex,
+				discarded: handTotal(discard),
+				at,
+			},
+		],
 		at,
 		{ recomputeRoads: false }
 	)
@@ -8937,6 +9508,10 @@ function changedStateColumns(
 	if (after.phase !== before.phase) update.phase = after.phase
 	if (after.fenceTokens !== before.fenceTokens)
 		update.fence_tokens = after.fenceTokens
+	if (after.caravanVertices !== before.caravanVertices)
+		update.caravan_vertices = after.caravanVertices
+	if (after.caravanEdges !== before.caravanEdges)
+		update.caravan_edges = after.caravanEdges
 	if (after.longestRoad !== before.longestRoad)
 		update.longest_road = after.longestRoad
 	if (after.largestArmy !== before.largestArmy)
@@ -9350,6 +9925,24 @@ async function exitRobberChain(
 			...finalState,
 			players: curioWrap.players,
 			phase: curioWrap.phase,
+		}
+	}
+
+	// Set 4: a 7 just resolved. Slot jockey — grant the free build to any jockey
+	// whose counter reached the jackpot (reset to 0). Monk — the roller's own 7
+	// was their window's last capture, so close it and open the keep-pick. Both
+	// wrap outside the curio pick. Only on a 7 (a knight chain bumps nothing).
+	if (from7) {
+		const slotWrap = wrapSlotBuild(finalState.phase, finalState.players)
+		const monkWrap = closeMonkWindowWrap(
+			slotWrap.phase,
+			slotWrap.players,
+			roller
+		)
+		finalState = {
+			...finalState,
+			players: monkWrap.players,
+			phase: monkWrap.phase,
 		}
 	}
 	return finalState
@@ -9979,7 +10572,9 @@ async function handleBuyDevCard(
 			if (i !== meIdx) return p
 			const next: PlayerState = {
 				...p,
-				resources: deductHand(p.resources, cost),
+				// Non-null: guarded by `if (!cost) return` above; the narrowing is
+				// just lost inside this closure.
+				resources: deductHand(p.resources, cost!),
 			}
 			if (p.curse === 'age') {
 				next.cardsSpentThisTurn = (p.cardsSpentThisTurn ?? 0) + devSpend
@@ -10029,7 +10624,9 @@ async function handleBuyDevCard(
 		if (i !== meIdx) return p
 		const next: PlayerState = {
 			...p,
-			resources: deductHand(p.resources, cost),
+			// Non-null: guarded by `if (!cost) return` above; the narrowing is
+			// just lost inside this closure.
+			resources: deductHand(p.resources, cost!),
 			devCards: [...p.devCards, { id: card, purchasedTurn: state.round }],
 		}
 		if (p.curse === 'age') {
@@ -10166,6 +10763,7 @@ type PostPlacementPending = {
 	specialist: number[]
 	explorer?: Partial<Record<number, number>>
 	haunt?: number[]
+	zealot?: number[]
 }
 
 function postPlacementDrained(pending: PostPlacementPending): boolean {
@@ -10173,6 +10771,7 @@ function postPlacementDrained(pending: PostPlacementPending): boolean {
 	if (pending.explorer && Object.keys(pending.explorer).length > 0)
 		return false
 	if (pending.haunt && pending.haunt.length > 0) return false
+	if (pending.zealot && pending.zealot.length > 0) return false
 	return true
 }
 
@@ -10186,6 +10785,7 @@ function postPlacementPhaseFrom(pending: PostPlacementPending): Phase {
 	if (pending.explorer && Object.keys(pending.explorer).length > 0)
 		out.explorer = pending.explorer
 	if (pending.haunt && pending.haunt.length > 0) out.haunt = pending.haunt
+	if (pending.zealot && pending.zealot.length > 0) out.zealot = pending.zealot
 	return { kind: 'post_placement', pending: out }
 }
 
@@ -10699,6 +11299,283 @@ async function handleInvest(
 	])
 }
 
+// --- Set 4 handlers --------------------------------------------------------
+
+// Zealot: declare even or odd at post_placement, draining the pending list.
+async function handleDeclareZealot(
+	admin: SupabaseClient,
+	me: string,
+	body: DeclareZealotBody
+): Promise<Response> {
+	const loaded = await loadGame(admin, body.game_id)
+	if (!loaded.ok) return loaded.response
+	const { game, state } = loaded
+	if (game.status !== 'active') return err(400, 'not active')
+	if (state.phase.kind !== 'post_placement')
+		return err(400, 'expected post_placement phase')
+	const meIdx = currentPlayerIndex(game, state, me)
+	if (meIdx === null) return err(403, 'not a participant')
+	const parity =
+		body.parity === 'even' || body.parity === 'odd' ? body.parity : null
+	if (!parity) return err(400, 'parity must be even or odd')
+	const zealotPending = state.phase.pending.zealot ?? []
+	if (!zealotPending.includes(meIdx))
+		return err(400, 'not in zealot pending list')
+	if (state.players[meIdx]?.bonus !== 'zealot')
+		return err(400, 'not a zealot')
+
+	const nextPlayers = state.players.map((p, i) =>
+		i === meIdx ? { ...p, zealotParity: parity } : p
+	)
+	const nextPhase = postPlacementPhaseFrom({
+		...state.phase.pending,
+		zealot: zealotPending.filter((i) => i !== meIdx),
+	})
+	const { error: stateErr } = await admin
+		.from('game_states')
+		.update({ players: nextPlayers, phase: nextPhase })
+		.eq('game_id', game.id)
+	if (stateErr) return err(500, 'could not update state')
+	const event = {
+		kind: 'zealot_declared',
+		player: meIdx,
+		parity,
+		at: new Date().toISOString(),
+	}
+	const { error: gameErr } = await admin
+		.from('games')
+		.update({ events: [...(game.events ?? []), event] })
+		.eq('id', game.id)
+	if (gameErr) return err(500, 'could not log event')
+	return json({ ok: true })
+}
+
+// Monk: keep ⌈half⌉ of the set-aside copies and discard the rest, then resume.
+// Only resources move — no VP, so no win check (model on handleClaimCurio).
+async function handleMonkKeep(
+	admin: SupabaseClient,
+	me: string,
+	body: MonkKeepBody
+): Promise<Response> {
+	const loaded = await loadGame(admin, body.game_id)
+	if (!loaded.ok) return loaded.response
+	const { game, state } = loaded
+	if (state.phase.kind !== 'monk_pick')
+		return err(400, 'expected monk_pick phase')
+	const meIdx = currentPlayerIndex(game, state, me)
+	if (meIdx === null) return err(403, 'not a participant')
+	if (state.phase.owner !== meIdx) return err(400, 'not your monk pick')
+	const keep = normalizeHand(body.keep)
+	if (!keep) return err(400, 'invalid keep')
+	if (!isValidMonkKeep(state.phase.pool, keep))
+		return err(400, 'must keep exactly half, rounded up')
+
+	const nextPlayers = state.players.map((p, i) => {
+		if (i !== meIdx) return p
+		const r = { ...p.resources }
+		for (const x of RESOURCES) r[x] += keep[x]
+		return { ...p, resources: r }
+	})
+	const nextPhase: Phase = state.phase.resume
+	const events: unknown[] = [
+		{ kind: 'monk_kept', player: meIdx, keep, at: new Date().toISOString() },
+	]
+	const { players: finalPlayers, phase: finalPhase } =
+		await resumeAfterReaction(state, nextPlayers, nextPhase, events)
+	const { error: stateErr } = await admin
+		.from('game_states')
+		.update({ players: finalPlayers, phase: finalPhase })
+		.eq('game_id', game.id)
+	if (stateErr) return err(500, 'could not update state')
+	const { error: gameErr } = await admin
+		.from('games')
+		.update({ events: [...(game.events ?? []), ...events] })
+		.eq('id', game.id)
+	if (gameErr) return err(500, 'could not log event')
+	return json({ ok: true })
+}
+
+// Slot jockey: build one item for free (road / settlement / city / dev card),
+// then resume the chain. A free settlement/city can reach the VP threshold, so
+// this runs a win check and ends the game through commitActionWrite when it does.
+async function handleSlotBuildChoice(
+	admin: SupabaseClient,
+	me: string,
+	body: SlotBuildChoiceBody
+): Promise<Response> {
+	const loaded = await loadGame(admin, body.game_id)
+	if (!loaded.ok) return loaded.response
+	const { game, state } = loaded
+	if (game.status !== 'active') return err(400, 'not active')
+	if (state.phase.kind !== 'slot_build')
+		return err(400, 'expected slot_build phase')
+	const meIdx = currentPlayerIndex(game, state, me)
+	if (meIdx === null) return err(403, 'not a participant')
+	if (state.phase.owner !== meIdx) return err(400, 'not your free build')
+
+	const at = new Date().toISOString()
+	const round = state.round
+	const board = boardFor(state.variant)
+	const events: unknown[] = []
+	let nextState: GameState = state
+	const item = body.item
+
+	if (item === 'road') {
+		const edge = body.edge
+		if (
+			typeof edge !== 'string' ||
+			!(board.edges as readonly string[]).includes(edge)
+		)
+			return err(400, 'unknown edge')
+		if (!isValidBuildRoadEdge(state, meIdx, edge as Edge))
+			return err(400, 'invalid road')
+		nextState = {
+			...state,
+			edges: {
+				...state.edges,
+				[edge]: { occupied: true, player: meIdx, placedTurn: round },
+			},
+		}
+		events.push({ kind: 'road_built', player: meIdx, edge, free: true, at })
+	} else if (item === 'settlement') {
+		const vertex = body.vertex
+		if (
+			typeof vertex !== 'string' ||
+			!(board.vertices as readonly string[]).includes(vertex)
+		)
+			return err(400, 'unknown vertex')
+		if (!isValidBuildSettlementVertex(state, meIdx, vertex as Vertex))
+			return err(400, 'invalid settlement')
+		nextState = {
+			...state,
+			vertices: {
+				...state.vertices,
+				[vertex]: {
+					occupied: true,
+					player: meIdx,
+					building: 'settlement',
+					placedTurn: round,
+				},
+			},
+		}
+		const haunt = resolveHauntGhosts(nextState)
+		nextState = haunt.state
+		for (const s of haunt.spawned)
+			events.push({
+				kind: 'ghost_spawned',
+				player: s.player,
+				vertex: s.vertex,
+				at,
+			})
+		events.push({
+			kind: 'settlement_built',
+			player: meIdx,
+			vertex,
+			free: true,
+			at,
+		})
+	} else if (item === 'city') {
+		const vertex = body.vertex
+		if (
+			typeof vertex !== 'string' ||
+			!(board.vertices as readonly string[]).includes(vertex)
+		)
+			return err(400, 'unknown vertex')
+		if (!isValidBuildCityVertex(state, meIdx, vertex as Vertex))
+			return err(400, 'invalid city')
+		nextState = {
+			...state,
+			vertices: {
+				...state.vertices,
+				[vertex]: {
+					occupied: true,
+					player: meIdx,
+					building: 'city',
+					placedTurn: round,
+				},
+			},
+		}
+		events.push({ kind: 'city_built', player: meIdx, vertex, free: true, at })
+	} else if (item === 'dev_card') {
+		if (state.devDeck.length === 0) return err(400, 'deck is empty')
+		const card = state.devDeck[0]
+		const nextPlayers = state.players.map((p, i) =>
+			i === meIdx
+				? {
+						...p,
+						devCards: [
+							...p.devCards,
+							{ id: card, purchasedTurn: round },
+						],
+					}
+				: p
+		)
+		nextState = {
+			...state,
+			devDeck: state.devDeck.slice(1),
+			players: nextPlayers,
+		}
+		events.push({ kind: 'dev_card_bought', player: meIdx, free: true, at })
+	} else {
+		return err(400, 'invalid item')
+	}
+
+	// A free road or settlement can move Longest Road.
+	const lr = recomputeLongestRoad(nextState)
+	if (lr !== nextState.longestRoad) {
+		events.push({ kind: 'longest_road_changed', player: lr, at })
+		nextState = { ...nextState, longestRoad: lr }
+	}
+
+	const winner = findWinner(nextState)
+	const nextPhase: Phase =
+		winner !== null ? { kind: 'game_over' } : state.phase.resume
+	const finalState: GameState = { ...nextState, phase: nextPhase }
+
+	const stateUpdate: Record<string, unknown> = { phase: nextPhase }
+	if (finalState.vertices !== state.vertices)
+		stateUpdate.vertices = finalState.vertices
+	if (finalState.edges !== state.edges) stateUpdate.edges = finalState.edges
+	if (finalState.players !== state.players)
+		stateUpdate.players = finalState.players
+	if (finalState.devDeck !== state.devDeck)
+		stateUpdate.dev_deck = finalState.devDeck
+	if (finalState.longestRoad !== state.longestRoad)
+		stateUpdate.longest_road = finalState.longestRoad
+
+	if (winner !== null) {
+		const resp = await commitActionWrite(
+			admin,
+			game,
+			stateUpdate,
+			[
+				...events,
+				{
+					kind: 'game_complete',
+					winner,
+					at,
+					vpCards: vpCardCountsByPlayer(finalState),
+				},
+			],
+			winner,
+			finalState
+		)
+		return resp ?? json({ ok: true })
+	}
+
+	const { error: stateErr } = await admin
+		.from('game_states')
+		.update(stateUpdate)
+		.eq('game_id', game.id)
+	if (stateErr) return err(500, 'could not update state')
+	const { error: gameErr } = await admin
+		.from('games')
+		.update({ events: [...(game.events ?? []), ...events] })
+		.eq('id', game.id)
+	if (gameErr) return err(500, 'could not log event')
+	return json({ ok: true })
+}
+
 async function handleCastMagic(
 	admin: SupabaseClient,
 	me: string,
@@ -11018,6 +11895,12 @@ function dispatch(
 			return handleCastMagic(admin, me, body)
 		case 'skip_magic':
 			return handleSkipMagic(admin, me, body)
+		case 'declare_zealot':
+			return handleDeclareZealot(admin, me, body)
+		case 'monk_keep':
+			return handleMonkKeep(admin, me, body)
+		case 'slot_build_choice':
+			return handleSlotBuildChoice(admin, me, body)
 		case 'voluntary_discard':
 		case 'avarice_discard':
 			return handleVoluntaryDiscard(admin, me, body)

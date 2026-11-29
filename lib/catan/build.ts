@@ -39,6 +39,8 @@ import {
 } from './curses'
 import {
 	edgeStateOf,
+	ownsRoadFor,
+	ownsVertexFor,
 	vertexStateOf,
 	type GameState,
 	type PlayerState,
@@ -220,6 +222,11 @@ export function applyCost(
 		if (p.curse === 'age') {
 			next.cardsSpentThisTurn = (p.cardsSpentThisTurn ?? 0) + size
 		}
+		// The monk's no-purchase window hinges on whether a purchase happened
+		// this turn. Every paid build routes through here, so the flag can't be
+		// forgotten; a free build (explorer, Road Building) skips applyCost and
+		// correctly leaves it unset. Stays absent for non-monks.
+		if (p.bonus === 'monk') next.builtThisTurn = true
 		return next
 	})
 }
@@ -246,6 +253,34 @@ export function shouldUseBricklayer(
 // `fencesChain` extends that to the player's own fences, which is the one
 // difference between road and fence placement: a fence network grows itself,
 // but never carries a road (or a settlement's adjacency requirement).
+// A caravaner may build a COPY of another player's piece on an edge/vertex they
+// already occupy. Only that exact co-location is unlocked — distance,
+// connectivity, supply and cost all still apply normally. The side-maps are
+// only ever populated for the caravaner, so every ownership read elsewhere
+// (`ownsRoadFor` / `ownsVertexFor` / `producersAt`) folds them in safely.
+export function caravanerCanCoLocateRoad(
+	state: GameState,
+	playerIdx: number,
+	edge: Edge
+): boolean {
+	if (state.players[playerIdx]?.bonus !== 'caravaner') return false
+	const es = edgeStateOf(state, edge)
+	if (!es.occupied || es.player === playerIdx) return false
+	// Can't co-locate twice on the same edge.
+	return state.caravanEdges?.[edge] === undefined
+}
+
+export function caravanerCanCoLocateSettlement(
+	state: GameState,
+	playerIdx: number,
+	vertex: Vertex
+): boolean {
+	if (state.players[playerIdx]?.bonus !== 'caravaner') return false
+	const vs = vertexStateOf(state, vertex)
+	if (!vs.occupied || vs.player === playerIdx) return false
+	return state.caravanVertices?.[vertex] === undefined
+}
+
 function connectsVia(
 	state: GameState,
 	playerIdx: number,
@@ -254,14 +289,14 @@ function connectsVia(
 	fencesChain: boolean
 ): boolean {
 	const vs = vertexStateOf(state, vertex)
-	if (vs.occupied) return vs.player === playerIdx
+	// An occupied vertex only chains for the player who owns a piece there — the
+	// base occupant, or a caravaner co-located on top of it.
+	if (vs.occupied) return ownsVertexFor(state, playerIdx, vertex)
 	for (const e of boardFor(state.variant).adjacentEdges[vertex]) {
 		if (e === edge) continue
 		const es = edgeStateOf(state, e)
-		if (es.occupied) {
-			if (es.player === playerIdx) return true
-			continue
-		}
+		if (ownsRoadFor(state, playerIdx, e)) return true
+		if (es.occupied) continue
 		if (fencesChain && isOwnFence(state, e, playerIdx)) return true
 	}
 	return false
@@ -280,15 +315,15 @@ function candidateEdges(
 	const board = boardFor(state.variant)
 	for (const v of board.vertices) {
 		const vs = vertexStateOf(state, v)
-		const ownsVertex = vs.occupied && vs.player === playerIdx
+		const ownsVertex = ownsVertexFor(state, playerIdx, v)
 		const hasAdjOwnPiece = board.adjacentEdges[v].some((e) => {
-			const es = edgeStateOf(state, e)
-			if (es.occupied) return es.player === playerIdx
+			if (ownsRoadFor(state, playerIdx, e)) return true
 			return fencesChain && isOwnFence(state, e, playerIdx)
 		})
 		if (!ownsVertex && !hasAdjOwnPiece) continue
-		// An opponent's building blocks chaining through it.
-		if (vs.occupied && vs.player !== playerIdx) continue
+		// An opponent's building blocks chaining through it — unless the player
+		// is a caravaner co-located on it (then `ownsVertex` is true).
+		if (vs.occupied && !ownsVertex) continue
 		for (const e of board.adjacentEdges[v]) {
 			if (seen.has(e)) continue
 			seen.add(e)
@@ -303,7 +338,17 @@ export function isValidBuildRoadEdge(
 	playerIdx: number,
 	edge: Edge
 ): boolean {
-	if (edgeStateOf(state, edge).occupied) return false
+	if (edgeStateOf(state, edge).occupied) {
+		// The only way onto an occupied edge is a caravaner laying their road
+		// alongside another player's. Supply + connectivity still apply.
+		if (!caravanerCanCoLocateRoad(state, playerIdx, edge)) return false
+		if (!canBuildMoreRoads(state, playerIdx)) return false
+		const [a, b] = edgeEndpoints(edge)
+		return (
+			connectsVia(state, playerIdx, edge, a, false) ||
+			connectsVia(state, playerIdx, edge, b, false)
+		)
+	}
 	// A fence (fencer bonus) reserves the edge for its owner — no other
 	// player may ever build there.
 	if (isFenceReservedAgainst(state, edge, playerIdx)) return false
@@ -426,17 +471,22 @@ export function isValidBuildSettlementVertex(
 	vertex: Vertex
 ): boolean {
 	if (!canBuildMoreSettlements(state, playerIdx)) return false
-	if (vertexStateOf(state, vertex).occupied) return false
+	if (vertexStateOf(state, vertex).occupied) {
+		// The only way onto an occupied vertex is a caravaner co-locating on
+		// another player's building. The distance rule below still applies to
+		// everything around it (that vertex's neighbours are empty by the
+		// opponent's own placement), as do power / youth / connectivity.
+		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex)) return false
+	}
 	const board = boardFor(state.variant)
 	for (const n of board.neighborVertices[vertex]) {
 		if (vertexStateOf(state, n).occupied) return false
 	}
 	if (!canPlaceUnderPower(state, playerIdx, vertex)) return false
 	if (!settlementKeepsYouthOK(state, playerIdx, vertex)) return false
-	return board.adjacentEdges[vertex].some((e) => {
-		const es = edgeStateOf(state, e)
-		return es.occupied && es.player === playerIdx
-	})
+	return board.adjacentEdges[vertex].some((e) =>
+		ownsRoadFor(state, playerIdx, e)
+	)
 }
 
 export function validBuildSettlementVertices(
@@ -457,13 +507,14 @@ export function isValidBuildCityVertex(
 ): boolean {
 	if (!canBuildMoreCities(state, playerIdx)) return false
 	const vs = vertexStateOf(state, vertex)
-	if (
-		!vs.occupied ||
-		vs.player !== playerIdx ||
-		vs.building !== 'settlement'
-	) {
-		return false
-	}
+	const ownsBaseSettlement =
+		vs.occupied && vs.player === playerIdx && vs.building === 'settlement'
+	// A caravaner may upgrade their own co-located settlement in place
+	// ("city upgrading is unrestricted").
+	const cv = state.caravanVertices?.[vertex]
+	const ownsCaravanSettlement =
+		cv?.player === playerIdx && cv.building === 'settlement'
+	if (!ownsBaseSettlement && !ownsCaravanSettlement) return false
 	// Upgrading a settlement to a city adds +1 pip to each adjacent hex, so
 	// the same power check used for fresh settlements applies.
 	return canPlaceUnderPower(state, playerIdx, vertex)

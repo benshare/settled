@@ -61,6 +61,7 @@ export function TopArea() {
 		tradeButtonActive,
 		superCityEnabled,
 		fenceEnabled,
+		obeliskEnabled,
 		accountantEnabled,
 		investorEnabled,
 		openPlayerIdx,
@@ -238,6 +239,12 @@ export function TopArea() {
 										: undefined
 								}
 								fenceActive={buildTool === 'fence'}
+								obeliskEnabled={
+									myPlayer?.bonus === 'high_priest'
+										? obeliskEnabled
+										: undefined
+								}
+								obeliskActive={buildTool === 'obelisk'}
 								accountantEnabled={
 									myPlayer?.bonus === 'accountant'
 										? accountantEnabled
@@ -257,6 +264,9 @@ export function TopArea() {
 									onBuildToolSelect('super_city')
 								}
 								onSelectFence={() => onBuildToolSelect('fence')}
+								onSelectObelisk={() =>
+									onBuildToolSelect('obelisk')
+								}
 								onAccountant={() =>
 									onBuildToolSelect('liquidate')
 								}
@@ -628,6 +638,10 @@ function spectatorStatus(
 				: `${current}'s turn`
 		case 'magician_pick':
 			return `${nameOf(phase.roller)} is working their magic`
+		case 'monk_pick':
+			return `${nameOf(phase.owner)} is sorting their spoils`
+		case 'slot_build':
+			return `${nameOf(phase.owner)} hit the jackpot — building free`
 		case 'special_build':
 			return phase.queue.length > 0
 				? `${nameOf(phase.queue[0])} is taking an extra build`

@@ -14,6 +14,7 @@ import { colors, font, radius, spacing } from '../theme'
 import {
 	carpenterVPOf,
 	METROPOLITAN_SUPER_CITY_CAP,
+	SLOT_JACKPOT,
 	superCityCount,
 } from './bonus'
 import {
@@ -216,6 +217,21 @@ function Body({
 								) : bonus.id === 'carpenter' && player ? (
 									<Text style={styles.cardFooterText}>
 										Carpenter VP: {carpenterVPOf(player)}
+									</Text>
+								) : bonus.id === 'slot_jockey' && player ? (
+									<Text style={styles.cardFooterText}>
+										Jackpot: {player.slotCounter ?? 0}/
+										{SLOT_JACKPOT}
+									</Text>
+								) : bonus.id === 'zealot' &&
+								  player?.zealotParity ? (
+									<Text style={styles.cardFooterText}>
+										Sworn to {player.zealotParity} numbers
+									</Text>
+								) : bonus.id === 'monk' &&
+								  player?.monkCollecting ? (
+									<Text style={styles.cardFooterText}>
+										Gathering (made no purchase)
 									</Text>
 								) : undefined
 							}

@@ -121,6 +121,9 @@ export function pendingSeats(
 			return phase.queue.length > 0 ? [phase.queue[0].idx] : []
 		case 'magician_pick':
 			return [phase.roller]
+		case 'monk_pick':
+		case 'slot_build':
+			return [phase.owner]
 		case 'special_build':
 			return phase.queue.length > 0 ? [phase.queue[0]] : []
 		case 'game_over':

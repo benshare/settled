@@ -125,8 +125,18 @@ export function totalVP(
 	for (const v of Object.values(state.vertices)) {
 		if (v?.occupied && v.player === playerIdx) {
 			vp +=
-				v.building === 'super_city' ? 3 : v.building === 'city' ? 2 : 1
+				v.building === 'super_city'
+					? 3
+					: v.building === 'obelisk'
+						? 5
+						: v.building === 'city'
+							? 2
+							: 1
 		}
+	}
+	// A caravaner's co-located settlements / cities score for them too.
+	for (const v of Object.values(state.caravanVertices ?? {})) {
+		if (v?.player === playerIdx) vp += v.building === 'city' ? 2 : 1
 	}
 	if (state.largestArmy === playerIdx) vp += 2
 	if (state.longestRoad === playerIdx) vp += 2

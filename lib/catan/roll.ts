@@ -3,7 +3,11 @@
 // its duplicated adjacency constants.
 
 import { boardFor, type Hex } from './board'
-import { plutocratGain, underdogMultiplierFor } from './bonus'
+import {
+	plutocratGain,
+	underdogMultiplierFor,
+	zealotMultiplierFor,
+} from './bonus'
 import {
 	producersAt,
 	vertexStateOf,
@@ -53,7 +57,8 @@ export function distributeResources(
 				state.players[player]?.bonus,
 				hd.number
 			)
-			const gain = base * mult
+			const zmult = zealotMultiplierFor(state.players[player], hd.number)
+			const gain = base * mult * zmult
 			const hand =
 				result[player] ??
 				(result[player] = {
@@ -144,6 +149,7 @@ export function gainsFromHex(
 			state.players[player]?.bonus,
 			hd.number
 		)
+		const zmult = zealotMultiplierFor(state.players[player], hd.number)
 		const hand =
 			perPlayer[player] ??
 			(perPlayer[player] = {
@@ -153,7 +159,7 @@ export function gainsFromHex(
 				wheat: 0,
 				ore: 0,
 			})
-		hand[hd.resource] += base * mult
+		hand[hd.resource] += base * mult * zmult
 	}
 	return perPlayer
 }

@@ -106,5 +106,17 @@
 		"notes": [
 			"Curio Collector now scales: you get three picks for each resource you collect on a 2 or 12. They arrive at the start of your next turn, after you roll, so a 7 can't take them first."
 		]
+	},
+	{
+		"id": "2026-11-28.1",
+		"notes": [
+			"New bonus Set 4 is here, with six cards you can enable when creating a game.",
+			"Zealot: at the start of the game, swear to even or odd — hexes of your parity pay double, the rest pay nothing.",
+			"Monk: on a turn you buy nothing, the resources you gather are set aside; keep half of them at the start of your next turn.",
+			"Caravaner: build a copy of another player's settlement, city or road right on top of theirs, wherever you have access.",
+			"Mad Scientist: start a turn holding three or more of every resource and you win on the spot.",
+			"Slot Jockey: every 7 at the table ticks you up; on the third, build one item free.",
+			"High Priest: while you hold no city, discard ten cards to raise one of your settlements into an Obelisk worth 5 points."
+		]
 	}
 ]

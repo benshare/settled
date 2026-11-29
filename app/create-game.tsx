@@ -591,58 +591,57 @@ export default function CreateGameScreen() {
 									{bonuses && (
 										<>
 											<View style={styles.subOptions}>
-												{(['1', '2', '3'] as const).map(
-													(setId) => {
-														// Sets 1, 2, and 3 are all live.
-														const locked = false
-														return (
-															<CheckboxRow
-																key={setId}
-																label={`Set ${setId}`}
-																checked={bonusSets.includes(
-																	setId
-																)}
-																disabled={
-																	locked
-																}
-																onToggle={() => {
-																	setBonusSets(
-																		(
-																			prev
-																		) => {
+												{(
+													[
+														'1',
+														'2',
+														'3',
+														'4',
+													] as const
+												).map((setId) => {
+													// Sets 1–4 are all live.
+													const locked = false
+													return (
+														<CheckboxRow
+															key={setId}
+															label={`Set ${setId}`}
+															checked={bonusSets.includes(
+																setId
+															)}
+															disabled={locked}
+															onToggle={() => {
+																setBonusSets(
+																	(prev) => {
+																		if (
+																			prev.includes(
+																				setId
+																			)
+																		) {
+																			// Keep at least one set enabled.
 																			if (
-																				prev.includes(
+																				prev.length <=
+																				1
+																			)
+																				return prev
+																			return prev.filter(
+																				(
+																					s
+																				) =>
+																					s !==
 																					setId
-																				)
-																			) {
-																				// Keep at least one set enabled.
-																				if (
-																					prev.length <=
-																					1
-																				)
-																					return prev
-																				return prev.filter(
-																					(
-																						s
-																					) =>
-																						s !==
-																						setId
-																				)
-																			}
-																			return [
-																				...prev,
-																				setId,
-																			]
+																			)
 																		}
-																	)
-																	setTouched(
-																		true
-																	)
-																}}
-															/>
-														)
-													}
-												)}
+																		return [
+																			...prev,
+																			setId,
+																		]
+																	}
+																)
+																setTouched(true)
+															}}
+														/>
+													)
+												})}
 											</View>
 											<View style={styles.subOptions}>
 												<SegmentedRow

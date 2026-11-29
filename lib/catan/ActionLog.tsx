@@ -50,6 +50,7 @@ const CATEGORIES = {
 		'settlement_built',
 		'city_built',
 		'build_super_city',
+		'obelisk_built',
 		'explorer_road',
 		'ghost_spawned',
 		'liquidate',
@@ -103,6 +104,9 @@ const CATEGORIES = {
 		'ghost_spawned',
 		'voluntary_discarded',
 		'avarice_discarded',
+		'zealot_declared',
+		'monk_kept',
+		'obelisk_built',
 	],
 } satisfies Record<string, GameEvent['kind'][]>
 
@@ -386,14 +390,26 @@ export function describeEvent(e: GameEvent, ctx: LogContext): LogLine | null {
 				detail: gainsDetail(e.gains, ctx),
 			}
 		case 'road_built':
-			return { text: `${who(e.player)} built a road`, player: e.player }
+			return {
+				text: `${who(e.player)} built a road${
+					e.coLocated ? ' (caravan)' : ''
+				}`,
+				player: e.player,
+			}
 		case 'settlement_built':
 			return {
-				text: `${who(e.player)} built a settlement`,
+				text: `${who(e.player)} built a settlement${
+					e.coLocated ? ' (caravan)' : ''
+				}`,
 				player: e.player,
 			}
 		case 'city_built':
-			return { text: `${who(e.player)} built a city`, player: e.player }
+			return {
+				text: `${who(e.player)} built a city${
+					e.coLocated ? ' (caravan)' : ''
+				}`,
+				player: e.player,
+			}
 		case 'discarded':
 			return {
 				text: `${who(e.player)} discarded ${e.count} ${
@@ -695,6 +711,26 @@ export function describeEvent(e: GameEvent, ctx: LogContext): LogLine | null {
 			return {
 				text: `A ghost appeared on ${possessive(e.player, ctx)} haunted spot`,
 				player: e.player,
+			}
+		case 'zealot_declared':
+			return {
+				text: `${who(e.player)} swore to ${e.parity} numbers (zealot)`,
+				player: e.player,
+			}
+		case 'monk_kept':
+			return {
+				text: `${who(e.player)} kept half of ${possessive(
+					e.player,
+					ctx
+				)} gathered resources (monk)`,
+				player: e.player,
+				detail: [{ label: 'Kept', text: handText(e.keep) }],
+			}
+		case 'obelisk_built':
+			return {
+				text: `${who(e.player)} raised an Obelisk (high priest)`,
+				player: e.player,
+				detail: [{ label: 'Discarded', text: `${e.discarded} cards` }],
 			}
 		case 'forfeit_submitted':
 			return { text: `${who(e.player)} forfeited`, player: e.player }

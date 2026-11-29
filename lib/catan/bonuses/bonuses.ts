@@ -256,6 +256,76 @@ export const BONUS_POOL: readonly Bonus[] = [
 		icon: 'moon-outline',
 		set: '3',
 	},
+	{
+		id: 'zealot',
+		title: 'Zealot',
+		description:
+			'Start of game: pick even or odd. Hexes of that parity produce double for you; the others produce nothing.',
+		clarifications: [
+			'Parity is the hex’s number — even is 2, 4, 6, 8, 10, and 12.',
+		],
+		icon: 'contrast-outline',
+		set: '4',
+	},
+	{
+		id: 'monk',
+		title: 'Monk',
+		description:
+			"If you don't build on your turn, every resource you produce until your next turn is copied aside. At the start of that turn you keep half, rounded up, and discard the rest.",
+		clarifications: [
+			'Only production is copied — not trades or steals.',
+			'Your own next roll is the last thing copied before you choose.',
+		],
+		icon: 'book-outline',
+		set: '4',
+	},
+	{
+		id: 'caravaner',
+		title: 'Caravaner',
+		description:
+			"You may build on top of another player's pieces — a settlement where theirs stands, a road where theirs runs — wherever you'd otherwise have access.",
+		clarifications: [
+			'Their settlements still break up your longest road.',
+			'Upgrading your own pieces to cities is unrestricted.',
+		],
+		icon: 'trail-sign-outline',
+		set: '4',
+	},
+	{
+		id: 'mad_scientist',
+		title: 'Mad Scientist',
+		description:
+			'If you start your turn — just after rolling — holding three or more of every resource, you win the game.',
+		clarifications: [
+			'The 7-card discard still applies; surviving it is the whole challenge.',
+		],
+		icon: 'flask-outline',
+		set: '4',
+	},
+	{
+		id: 'slot_jockey',
+		title: 'Slot Jockey',
+		description:
+			'Each time a 7 is rolled, your counter rises by one. At three, build anything you like for free and reset the counter.',
+		clarifications: [
+			'Any 7 at the table counts, on anyone’s turn.',
+			'The free build may be a development card, and comes the moment the 7 resolves.',
+		],
+		icon: 'ticket-outline',
+		set: '4',
+	},
+	{
+		id: 'high_priest',
+		title: 'High Priest',
+		description:
+			'While you control no city, discard ten cards to turn one of your settlements into an Obelisk: it collects like a city and is worth five points.',
+		clarifications: [
+			'You can still build cities afterward.',
+			'One Obelisk per game.',
+		],
+		icon: 'prism-outline',
+		set: '4',
+	},
 ]
 
 export function bonusById(id: string): Bonus | undefined {

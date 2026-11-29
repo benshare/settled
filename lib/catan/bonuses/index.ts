@@ -50,6 +50,12 @@ export type BonusId =
 	| 'magician'
 	| 'forger'
 	| 'haunt'
+	| 'zealot'
+	| 'monk'
+	| 'caravaner'
+	| 'mad_scientist'
+	| 'slot_jockey'
+	| 'high_priest'
 
 export type CurseId =
 	| 'age'
@@ -70,7 +76,7 @@ export type Bonus = {
 	description: string
 	clarifications: readonly string[]
 	icon: IoniconName
-	set: '1' | '2' | '3'
+	set: '1' | '2' | '3' | '4'
 }
 
 export type Curse = {

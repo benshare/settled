@@ -32,14 +32,17 @@ import {
 } from './build'
 import {
 	canBuildMoreSuperCities,
+	canBuildObelisk,
 	canInvest,
 	CARPENTER_COST,
 	CITY_REFUND,
 	FENCE_COST,
 	FENCE_UPGRADE_COST,
+	handTotal,
 	INVEST_TRIO,
 	isOwnFence,
 	isValidMagicTarget,
+	isValidObeliskDiscard,
 	magicDiscardCount,
 	metropolitanCityCost,
 	metropolitanWheatSwapDelta,
@@ -72,6 +75,7 @@ import { handSize } from './robber'
 import { emptyHand } from './trade'
 import { totalVP } from './dev'
 import {
+	edgeStateOf,
 	gameSizeFor,
 	vertexStateOf,
 	type GameState,
@@ -112,6 +116,8 @@ export function applyLocalAction(
 			return applyBuildCity(state, meIdx, action, at)
 		case 'build_super_city':
 			return applyBuildSuperCity(state, meIdx, action, at)
+		case 'build_obelisk':
+			return applyBuildObelisk(state, meIdx, action, at)
 		case 'build_fence':
 			return applyBuildFence(state, meIdx, action, at)
 		case 'bank_trade':
@@ -279,23 +285,37 @@ function applyBuildRoad(
 	if (!isValidBuildRoadEdge(state, meIdx, edge))
 		return { error: 'invalid road' }
 
+	// An already-occupied edge only passes validity for a caravaner laying their
+	// road alongside another player's — it goes to the caravan side-map.
+	const coLocate = edgeStateOf(state, edge).occupied
+	const withRoad = (s: GameState): GameState =>
+		coLocate
+			? {
+					...s,
+					caravanEdges: {
+						...(s.caravanEdges ?? {}),
+						[edge]: { player: meIdx, placedTurn: state.round },
+					},
+				}
+			: {
+					...s,
+					edges: {
+						...s.edges,
+						[edge]: {
+							occupied: true as const,
+							player: meIdx,
+							placedTurn: state.round,
+						},
+					},
+				}
+
 	let nextPlayers = state.players
 	let nextPhase: Phase | null = null
 	if (isRoadBuilding) {
 		// Place speculatively so the follow-up check sees the new edge: a
 		// second free road with nowhere legal to go ends the phase early
 		// rather than stranding the player in it.
-		const afterPlace: GameState = {
-			...state,
-			edges: {
-				...state.edges,
-				[edge]: {
-					occupied: true as const,
-					player: meIdx,
-					placedTurn: state.round,
-				},
-			},
-		}
+		const afterPlace = withRoad(state)
 		const remainingAfter = phase.remaining - 1
 		nextPhase =
 			remainingAfter === 0 || !hasLegalRoadPlacement(afterPlace, meIdx)
@@ -334,32 +354,25 @@ function applyBuildRoad(
 		nextPlayers = applyCost(state.players, meIdx, cost)
 	}
 
-	const nextEdges = {
-		...state.edges,
-		[edge]: {
-			occupied: true as const,
-			player: meIdx,
-			placedTurn: state.round,
-		},
-	}
-	// A road over your own fence consumes it, free placements included — a
-	// Road Building road gets no rebate for the fence it eats.
-	let nextFenceTokens = state.fenceTokens
-	if (state.fenceTokens?.[edge] === meIdx) {
-		nextFenceTokens = { ...state.fenceTokens }
-		delete nextFenceTokens[edge]
-	}
-
-	const next: GameState = {
+	let next = withRoad({
 		...state,
 		players: nextPlayers,
-		edges: nextEdges,
-		fenceTokens: nextFenceTokens,
 		phase: nextPhase ?? state.phase,
-	}
-	return finish(next, [{ kind: 'road_built', player: meIdx, edge, at }], at, {
-		recomputeRoads: true,
 	})
+	// A road over your own fence consumes it, free placements included — a
+	// Road Building road gets no rebate for the fence it eats. A co-located
+	// road sits on an occupied edge, never a fence, so this is skipped there.
+	if (!coLocate && state.fenceTokens?.[edge] === meIdx) {
+		const nextFenceTokens = { ...state.fenceTokens }
+		delete nextFenceTokens[edge]
+		next = { ...next, fenceTokens: nextFenceTokens }
+	}
+	return finish(
+		next,
+		[{ kind: 'road_built', player: meIdx, edge, coLocated: coLocate, at }],
+		at,
+		{ recomputeRoads: true }
+	)
 }
 
 function applyBuildSettlement(
@@ -397,22 +410,45 @@ function applyBuildSettlement(
 	)
 		return { error: 'age limit reached this turn' }
 
+	// An occupied vertex only passes validity for a caravaner co-locating on
+	// another player's building — it goes to the caravan side-map, invisible to
+	// everyone else's board reads.
+	const coLocate = vertexStateOf(state, vertex).occupied
 	const events: unknown[] = [
-		{ kind: 'settlement_built', player: meIdx, vertex, at },
-	]
-	let next: GameState = {
-		...state,
-		vertices: {
-			...state.vertices,
-			[vertex]: {
-				occupied: true as const,
-				player: meIdx,
-				building: 'settlement' as const,
-				placedTurn: state.round,
-			},
+		{
+			kind: 'settlement_built',
+			player: meIdx,
+			vertex,
+			coLocated: coLocate,
+			at,
 		},
-		players: applyCost(state.players, meIdx, cost),
-	}
+	]
+	let next: GameState = coLocate
+		? {
+				...state,
+				caravanVertices: {
+					...(state.caravanVertices ?? {}),
+					[vertex]: {
+						player: meIdx,
+						building: 'settlement' as const,
+						placedTurn: state.round,
+					},
+				},
+				players: applyCost(state.players, meIdx, cost),
+			}
+		: {
+				...state,
+				vertices: {
+					...state.vertices,
+					[vertex]: {
+						occupied: true as const,
+						player: meIdx,
+						building: 'settlement' as const,
+						placedTurn: state.round,
+					},
+				},
+				players: applyCost(state.players, meIdx, cost),
+			}
 	// A settlement on or next to a haunt player's secret spot spawns their
 	// ghost there.
 	const haunt = resolveHauntGhosts(next)
@@ -478,27 +514,46 @@ function applyBuildCity(
 	)
 		return { error: 'age limit reached this turn' }
 
-	const next: GameState = {
-		...state,
-		vertices: {
-			...state.vertices,
-			[vertex]: {
-				occupied: true as const,
-				player: meIdx,
-				building: 'city' as const,
-				placedTurn: state.round,
-			},
-		},
-		players: applyCost(state.players, meIdx, cost),
-	}
+	// A caravaner may upgrade their own co-located settlement in place; it stays
+	// in the side-map. Everyone else upgrades a base settlement.
+	const cv = state.caravanVertices?.[vertex]
+	const isCaravanUpgrade = cv?.player === meIdx && cv.building === 'settlement'
+	const next: GameState = isCaravanUpgrade
+		? {
+				...state,
+				caravanVertices: {
+					...state.caravanVertices,
+					[vertex]: { ...cv, building: 'city' as const },
+				},
+				players: applyCost(state.players, meIdx, cost),
+			}
+		: {
+				...state,
+				vertices: {
+					...state.vertices,
+					[vertex]: {
+						occupied: true as const,
+						player: meIdx,
+						building: 'city' as const,
+						placedTurn: state.round,
+					},
+				},
+				players: applyCost(state.players, meIdx, cost),
+			}
 	// Cities don't touch the road graph.
 	return finish(
 		next,
-		[{ kind: 'city_built', player: meIdx, vertex, at }],
+		[
+			{
+				kind: 'city_built',
+				player: meIdx,
+				vertex,
+				coLocated: isCaravanUpgrade,
+				at,
+			},
+		],
 		at,
-		{
-			recomputeRoads: false,
-		}
+		{ recomputeRoads: false }
 	)
 }
 
@@ -559,6 +614,74 @@ function applyBuildSuperCity(
 	return finish(
 		next,
 		[{ kind: 'build_super_city', player: meIdx, vertex, cost, at }],
+		at,
+		{ recomputeRoads: false }
+	)
+}
+
+// high_priest: turn one of your own settlements into an Obelisk by discarding
+// any ten cards, while you control no city. The discard is a thinning, not a
+// build cost — it bypasses applyCost (so the age cap never blocks it) and is
+// deducted straight off the hand. The vertex stays occupied, so the road graph
+// is untouched; the +4 VP (1→5) is caught by finish's win check.
+function applyBuildObelisk(
+	state: GameState,
+	meIdx: number,
+	action: Extract<LocalAction, { action: 'build_obelisk' }>,
+	at: string
+): ApplyResult {
+	// Main-turn only — not a special-build action.
+	const floor = buildFloor(state, meIdx, false)
+	if (floor) return { error: floor }
+	if (
+		!(boardFor(state.variant).vertices as readonly string[]).includes(
+			action.vertex
+		)
+	)
+		return { error: 'unknown vertex' }
+	const vertex = action.vertex
+	const meP = state.players[meIdx]
+	if (meP?.bonus !== 'high_priest') return { error: 'not a high priest' }
+	const vs = vertexStateOf(state, vertex)
+	if (!vs.occupied || vs.player !== meIdx || vs.building !== 'settlement')
+		return { error: 'must upgrade your own settlement' }
+	if (!canBuildObelisk(state, meIdx)) return { error: 'cannot build obelisk' }
+	if (!canPlaceUnderPower(state, meIdx, vertex))
+		return { error: 'power curse blocks this upgrade' }
+
+	const discard = emptyHand()
+	for (const r of RESOURCES) {
+		discard[r] = Math.max(0, Math.floor(action.discard?.[r] ?? 0))
+	}
+	if (!isValidObeliskDiscard(meP.resources, discard))
+		return { error: 'must discard ten cards' }
+
+	const next: GameState = {
+		...state,
+		vertices: {
+			...state.vertices,
+			[vertex]: {
+				occupied: true as const,
+				player: meIdx,
+				building: 'obelisk' as const,
+				placedTurn: state.round,
+			},
+		},
+		players: state.players.map((p, i) =>
+			i === meIdx ? { ...p, resources: deductHand(p.resources, discard) } : p
+		),
+	}
+	return finish(
+		next,
+		[
+			{
+				kind: 'obelisk_built',
+				player: meIdx,
+				vertex,
+				discarded: handTotal(discard),
+				at,
+			},
+		],
 		at,
 		{ recomputeRoads: false }
 	)

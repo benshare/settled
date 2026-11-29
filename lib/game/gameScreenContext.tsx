@@ -20,6 +20,7 @@ import {
 	isOwnFence,
 	liquidatableTargets,
 	mustMoveForgerToken,
+	validObeliskVertices,
 	type LiquidationTarget,
 	type ScoutSwap,
 } from '@/lib/catan/bonus'
@@ -126,6 +127,7 @@ export type FlushState =
 // this seat is done and nobody is left to wait on.
 export type PostPlacementData =
 	| { kind: 'specialist'; waitingOn: string[] }
+	| { kind: 'zealot'; waitingOn: string[] }
 	| { kind: 'explorer'; remaining: number; waitingOn: string[] }
 	// Every explorer road is placed but still only queued on this device.
 	| { kind: 'explorer_confirm'; waitingOn: string[] }
@@ -138,7 +140,7 @@ export type PostPlacementData =
 // rather than empty spots and so is mutually exclusive with the build tools by
 // construction.
 export type BoardToolChoice =
-	BuildKind | 'super_city' | 'fence' | 'liquidate' | null
+	BuildKind | 'super_city' | 'obelisk' | 'fence' | 'liquidate' | null
 
 type GameScreenValue = ReturnType<typeof useGameScreenState>
 
@@ -210,6 +212,9 @@ function useGameScreenState(gameId: string) {
 	const pickForgerTarget = useGamesStore((s) => s.pickForgerTarget)
 	const confirmScoutCard = useGamesStore((s) => s.confirmScoutCard)
 	const setHauntSpots = useGamesStore((s) => s.setHauntSpots)
+	const declareZealot = useGamesStore((s) => s.declareZealot)
+	const monkKeep = useGamesStore((s) => s.monkKeep)
+	const slotBuildChoice = useGamesStore((s) => s.slotBuildChoice)
 	const batch = useGamesStore((s) => s.batch)
 	const setForfeit = useGamesStore((s) => s.setForfeit)
 	const setEndVote = useGamesStore((s) => s.setEndVote)
@@ -217,6 +222,12 @@ function useGameScreenState(gameId: string) {
 
 	const [submitting, setSubmitting] = useState(false)
 	const [buildTool, setBuildTool] = useState<BoardToolChoice>(null)
+	// The slot_jockey's free-build piece, once chosen: arms the matching board
+	// tool so the player can tap a spot. Null until they pick a board piece (a
+	// dev card sends immediately and never sets this).
+	const [slotBuildItem, setSlotBuildItem] = useState<
+		'road' | 'settlement' | 'city' | null
+	>(null)
 	const [tradePanelOpen, setTradePanelOpen] = useState(false)
 	// The avarice/age voluntary discard composer, which replaces the hand like
 	// the trade composer does.
@@ -234,6 +245,10 @@ function useGameScreenState(gameId: string) {
 		| { kind: 'super_city'; vertex: string }
 		| null
 	>(null)
+	// High priest: the settlement tapped to convert to an obelisk, held while
+	// the 10-card discard panel is up. Cleared on confirm, cancel, or any
+	// board-tool change (like `metroPending`).
+	const [obeliskPending, setObeliskPending] = useState<string | null>(null)
 	// The confirms that survive the local queue: move robber (which carries
 	// its steal when there is a victim to choose), a bare steal, and the
 	// forger's token move. All are actions the player cannot take back —
@@ -299,6 +314,7 @@ function useGameScreenState(gameId: string) {
 		setBuildTool(next)
 		setPendingConfirm(null)
 		setMetroPending(null)
+		setObeliskPending(null)
 	}
 
 	const meIdx = useMemo(() => {
@@ -1126,6 +1142,66 @@ function useGameScreenState(gameId: string) {
 		if (res.error) notify('Claim failed', res.error)
 	}
 
+	async function onDeclareZealot(parity: 'even' | 'odd') {
+		if (!game) return
+		if (!(await flushBeforeBarrier())) return
+		const res = await declareZealot(game.id, parity)
+		setSubmitting(false)
+		if (res.error) notify('Declare failed', res.error)
+	}
+
+	async function onMonkKeep(keep: ResourceHandType) {
+		if (!game) return
+		if (!(await flushBeforeBarrier())) return
+		const res = await monkKeep(game.id, keep)
+		setSubmitting(false)
+		if (res.error) notify('Keep failed', res.error)
+	}
+
+	// Slot jockey: a dev card sends straight away; a board piece arms the
+	// matching tool and the board tap sends the located choice.
+	function onSlotBuildItem(item: 'road' | 'settlement' | 'city') {
+		setSlotBuildItem((prev) => (prev === item ? null : item))
+	}
+
+	async function onSlotBuildDevCard() {
+		if (!game) return
+		if (!(await flushBeforeBarrier())) return
+		const res = await slotBuildChoice(game.id, 'dev_card')
+		setSubmitting(false)
+		if (res.error) notify('Build failed', res.error)
+	}
+
+	async function onSlotBuildSpot(
+		item: 'road' | 'settlement' | 'city',
+		where: { edge?: string; vertex?: string }
+	) {
+		if (!game) return
+		if (!(await flushBeforeBarrier())) return
+		const res = await slotBuildChoice(game.id, item, where)
+		setSubmitting(false)
+		setSlotBuildItem(null)
+		if (res.error) notify('Build failed', res.error)
+	}
+
+	// High priest: commit the obelisk conversion with the chosen 10-card
+	// payment. Queued like any build (undoable), so no await.
+	function onBuildObelisk(discard: ResourceHandType) {
+		if (!obeliskPending) return
+		if (
+			enqueue({
+				action: 'build_obelisk',
+				vertex: obeliskPending,
+				discard,
+			})
+		)
+			setObeliskPending(null)
+	}
+
+	function onCancelObelisk() {
+		setObeliskPending(null)
+	}
+
 	function onMoveForgerTokenRequest(hex: Hex) {
 		if (!game) return
 		confirmAction('Move forger token here?', async () => {
@@ -1587,6 +1663,13 @@ function useGameScreenState(gameId: string) {
 			)
 			return
 		}
+		// Obelisk (high priest): tapping a settlement opens the 10-card discard
+		// panel; the actual enqueue waits on which cards to pay with.
+		if (sel.kind === 'obelisk') {
+			setObeliskPending(sel.vertex)
+			setBuildTool(null)
+			return
+		}
 		// Metropolitan: route city / super_city through the wheat→ore picker
 		// so the player can choose how to pay.
 		if (
@@ -1939,6 +2022,14 @@ function useGameScreenState(gameId: string) {
 	// a special-build slot) rather than main-turn-only like the modal bonuses.
 	const fenceEnabled =
 		canBuildBasic && !!gameState && canBuildFence(gameState, meIdx)
+	// High priest's obelisk: main-turn only (the reducer rejects a special
+	// build), gated on a convertible settlement and a full ten-card hand.
+	const obeliskEnabled =
+		canBuildThisTurn &&
+		!!gameState &&
+		!!myPlayer &&
+		myPlayer.bonus === 'high_priest' &&
+		validObeliskVertices(gameState, meIdx).length > 0
 	// Gated on having something to cash in, the same way the build buttons are
 	// gated on a legal spot: the tool's only affordance is the board pulse, so
 	// arming it with nothing to pulse would leave the player nowhere to tap.
@@ -1966,12 +2057,14 @@ function useGameScreenState(gameId: string) {
 	function postPlacementWaitingOn(pending: {
 		explorer?: Partial<Record<number, number>>
 		haunt?: number[]
+		zealot?: number[]
 	}): string[] {
 		const idxs = new Set([
 			...Object.entries(pending.explorer ?? {})
 				.filter(([, n]) => (n ?? 0) > 0)
 				.map(([i]) => Number(i)),
 			...(pending.haunt ?? []),
+			...(pending.zealot ?? []),
 		])
 		return [...idxs].filter((i) => i !== meIdx).map(seatName)
 	}
@@ -2009,12 +2102,20 @@ function useGameScreenState(gameId: string) {
 			specialist,
 			explorer = {},
 			haunt = [],
+			zealot = [],
 		} = gameState.phase.pending
 
 		if (specialist.includes(meIdx))
 			return {
 				kind: 'specialist',
 				waitingOn: specialist.filter((i) => i !== meIdx).map(seatName),
+			}
+		// Zealot's oath needs no board, so it shows in parallel with others'
+		// specialist declarations rather than waiting behind them.
+		if (zealot.includes(meIdx))
+			return {
+				kind: 'zealot',
+				waitingOn: postPlacementWaitingOn(gameState.phase.pending),
 			}
 		// Somebody else is still declaring: nothing to render here, since both
 		// layouts' status surfaces already narrate the wait from the phase.
@@ -2026,6 +2127,32 @@ function useGameScreenState(gameId: string) {
 		if (haunt.includes(meIdx)) return { kind: 'haunt', waitingOn }
 		return waitingOn.length > 0 ? { kind: 'waiting', waitingOn } : null
 	})()
+
+	// Monk's start-of-turn keep-pick: the pool gathered during the no-purchase
+	// window and how many (⌈half⌉) to keep. Only for the acting monk.
+	const monkPick =
+		gameState?.phase.kind === 'monk_pick' && gameState.phase.owner === meIdx
+			? { pool: gameState.phase.pool, keepCount: gameState.phase.keep }
+			: null
+
+	// Slot jockey's free build: which item types are legal right now. Only for
+	// the jockey whose jackpot resolved.
+	const slotBuild =
+		gameState?.phase.kind === 'slot_build' &&
+		gameState.phase.owner === meIdx &&
+		meIdx >= 0
+			? {
+					available: {
+						road: validBuildRoadEdges(gameState, meIdx).length > 0,
+						settlement:
+							validBuildSettlementVertices(gameState, meIdx)
+								.length > 0,
+						city:
+							validBuildCityVertices(gameState, meIdx).length > 0,
+						dev_card: gameState.devDeck.length > 0,
+					},
+				}
+			: null
 
 	const bonusSelectionData =
 		inBonusSelection && game && gameState?.phase.kind === 'select_bonus'
@@ -2099,6 +2226,14 @@ function useGameScreenState(gameId: string) {
 		canUndoEndTurn,
 		postPlacementTool,
 		postPlacementData,
+		onDeclareZealot,
+		monkPick,
+		onMonkKeep,
+		slotBuild,
+		slotBuildItem,
+		onSlotBuildItem,
+		onSlotBuildDevCard,
+		onSlotBuildSpot,
 		liveOffer,
 		bonusSelectionData,
 
@@ -2110,6 +2245,10 @@ function useGameScreenState(gameId: string) {
 		tradeButtonActive,
 		superCityEnabled,
 		fenceEnabled,
+		obeliskEnabled,
+		obeliskPending,
+		onBuildObelisk,
+		onCancelObelisk,
 		accountantEnabled,
 		investorEnabled,
 

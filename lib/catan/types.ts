@@ -481,6 +481,22 @@ export type PlayerState = {
 	// corner with a real building and never occupies anything — production,
 	// steal, ports and pips read them via `producersAt`.
 	ghosts?: Vertex[]
+	// `zealot`: the parity declared at post_placement. Hexes whose number token
+	// has this parity produce double for the zealot; the other parity produces
+	// nothing. Applied in `gainsFromHex` via `zealotMultiplierFor`.
+	zealotParity?: 'even' | 'odd'
+	// `monk`: the no-purchase window is open — every production gain until the
+	// monk's next roll also accrues a copy in `monkCopies`. At that roll's
+	// resolution the monk keeps ⌈half⌉ of the copies and both fields clear.
+	monkCollecting?: boolean
+	monkCopies?: ResourceHand
+	// `slot_jockey`: 7-counter. Each 7 at the table bumps it; at 3 the jockey is
+	// owed a free build and it resets to 0. Public.
+	slotCounter?: number
+	// Set true by any purchase (build or dev-card buy) this turn; drives the
+	// monk's no-purchase trigger. Reset on end_turn for the outgoing player.
+	// Sparse.
+	builtThisTurn?: boolean
 }
 
 // Per-player card hand during the select_bonus phase. `offered` and `curses`
@@ -590,6 +606,9 @@ export type Phase =
 				// `haunt` lists haunt player indices owing their two-spot
 				// pick, draining in parallel with specialist/explorer.
 				haunt?: number[]
+				// `zealot` lists zealot player indices owing their even/odd
+				// declaration, draining in parallel with the others.
+				zealot?: number[]
 			}
 	  }
 	// `roll` is the default pre-roll state. For gambler players, after the
@@ -692,6 +711,26 @@ export type Phase =
 	// play); the rest are pending, in acting order. `end_special_build` pops the
 	// head; when the queue empties the phase advances to `roll` for the
 	// already-advanced `current_turn`. See lib/catan/CLAUDE.md.
+	// Monk's deferred keep-pick. Opens when the monk's own roll resolves to
+	// `main` with set-aside copies accrued (their no-purchase window ran from
+	// last turn's end through this roll — the own roll is its last capture). The
+	// monk keeps `keep` = ⌈half⌉ of `pool` via `monk_keep`, discarding the rest.
+	| {
+			kind: 'monk_pick'
+			resume: Phase
+			owner: number
+			pool: ResourceHand
+			keep: number
+	  }
+	// Slot jockey's free build. Opens the moment a 7 fully resolves when a slot
+	// jockey's counter reached 3 (reset to 0 on open). `owner` builds one item of
+	// their choice for free via `slot_build_choice`, then `resume`. Fires
+	// regardless of whose turn the 7 fell on; nests when several triggered.
+	| {
+			kind: 'slot_build'
+			resume: Phase
+			owner: number
+	  }
 	| { kind: 'special_build'; queue: number[] }
 	| { kind: 'game_over' }
 
@@ -730,6 +769,16 @@ export type GameState = {
 	// may build on a fenced edge; the owner overbuilds it with a road for 1
 	// brick, which deletes the entry. Sparse — absent when no fencer plays.
 	fenceTokens?: Partial<Record<Edge, number>>
+	// `caravaner` bonus: pieces the caravaner built on top of another player's
+	// piece (co-location). Kept OUT of `vertices` / `edges` so single-occupancy
+	// and every other player's "who is here" read stay correct — only the
+	// caravaner's own production / longest-road / VP / supply / ports / steal and
+	// their own placement reachability consult these side-maps. Sparse — absent
+	// when no caravaner plays. See `.claude/specs/catan-bonuses-set-4.md`.
+	caravanVertices?: Partial<
+		Record<Vertex, { player: number; building: VertexBuilding; placedTurn: number }>
+	>
+	caravanEdges?: Partial<Record<Edge, { player: number; placedTurn: number }>>
 	config: GameConfig
 	// One color per seat, in seat order. Like `config` this is persisted on the
 	// `games` row (`games.colors`) rather than on `game_states` — it is
@@ -789,6 +838,7 @@ export const UNDOABLE_ACTIONS = [
 	'build_settlement',
 	'build_city',
 	'build_super_city',
+	'build_obelisk',
 	'bank_trade',
 	'liquidate',
 	'invest',
@@ -841,6 +891,7 @@ export type LocalAction =
 			smith_swap?: number
 	  }
 	| { action: 'build_super_city'; vertex: Vertex; swap_wheat_to_ore?: number }
+	| { action: 'build_obelisk'; vertex: Vertex; discard: ResourceHand }
 	| { action: 'build_fence'; edge: Edge }
 	| { action: 'bank_trade'; give: ResourceHand; receive: ResourceHand }
 	| { action: 'liquidate'; target: LiquidationTarget }
@@ -877,32 +928,63 @@ export function vertexStateOf(state: GameState, vertex: Vertex): VertexState {
 	return state.vertices[vertex] ?? EMPTY_VERTEX
 }
 
-// Every producing piece on a corner: the real building (base 1/2/3) first, then
-// one base-1 entry per haunt ghost there. Anything that asks "whose building
-// touches this hex/port" must go through this, or ghosts silently drop out.
+// Resources a producing building yields per adjacent hex: settlement 1, city 2,
+// obelisk 2 (city-rate), super_city 3.
+export function buildingBase(building: VertexBuilding): number {
+	return building === 'super_city'
+		? 3
+		: building === 'city' || building === 'obelisk'
+			? 2
+			: 1
+}
+
+// Every producing piece on a corner: the real building first, then a caravaner's
+// co-located building sharing the corner, then one base-1 entry per haunt ghost
+// there. Anything that asks "whose building touches this hex/port" must go
+// through this, or ghosts / caravan co-locations silently drop out — this single
+// read backs production, power-pips, port access and steal candidates.
 export function producersAt(
-	state: Pick<GameState, 'vertices' | 'players'>,
+	state: Pick<GameState, 'vertices' | 'players' | 'caravanVertices'>,
 	vertex: Vertex
 ): { player: number; base: number }[] {
 	const out: { player: number; base: number }[] = []
 	const vs = state.vertices[vertex]
 	if (vs?.occupied) {
-		out.push({
-			player: vs.player,
-			base:
-				vs.building === 'super_city'
-					? 3
-					: vs.building === 'city'
-						? 2
-						: 1,
-		})
+		out.push({ player: vs.player, base: buildingBase(vs.building) })
 	}
+	const cv = state.caravanVertices?.[vertex]
+	if (cv) out.push({ player: cv.player, base: buildingBase(cv.building) })
 	state.players.forEach((p, i) => {
 		for (const g of p.ghosts ?? []) {
 			if (g === vertex) out.push({ player: i, base: 1 })
 		}
 	})
 	return out
+}
+
+// Does `playerIdx` own a road on `edge` — their base road, or a caravaner
+// co-located road (`caravanEdges`)? The caravan side-maps are only ever
+// populated for the caravaner, so this folds safely for every player.
+export function ownsRoadFor(
+	state: Pick<GameState, 'edges' | 'caravanEdges'>,
+	playerIdx: number,
+	edge: Edge
+): boolean {
+	const es = state.edges[edge]
+	if (es?.occupied && es.player === playerIdx) return true
+	return state.caravanEdges?.[edge]?.player === playerIdx
+}
+
+// Does `playerIdx` own a vertex building here — base, or a caravaner co-located
+// building (`caravanVertices`)?
+export function ownsVertexFor(
+	state: Pick<GameState, 'vertices' | 'caravanVertices'>,
+	playerIdx: number,
+	vertex: Vertex
+): boolean {
+	const vs = state.vertices[vertex]
+	if (vs?.occupied && vs.player === playerIdx) return true
+	return state.caravanVertices?.[vertex]?.player === playerIdx
 }
 
 export function edgeStateOf(state: GameState, edge: Edge): EdgeState {

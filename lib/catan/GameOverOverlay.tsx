@@ -26,7 +26,7 @@ import { Modal } from '../modules/Modal'
 import { Button } from '../modules/Button'
 import { colors, font, radius, spacing, z } from '../theme'
 import { populistBonusVPFor } from './bonus'
-import { knightsPlayed } from './dev'
+import { knightsPlayed, VICTORY_VP } from './dev'
 import { gameHighlights, rollDistribution, type Highlight } from './gameStats'
 import { longestRoadFor } from './longestRoad'
 import { seatColor } from './palette'
@@ -99,6 +99,13 @@ export function GameOverOverlay({
 }: GameOverOverlayProps) {
 	const [tab, setTab] = useState<TabKey>('scores')
 	const { height: windowHeight } = useWindowDimensions()
+	// Mad scientist's non-VP win: they held 3+ of every resource at a turn
+	// start. Detected by the winner's bonus and a sub-threshold score, since a
+	// VP win would have ended the game first.
+	const wonByMadScientist =
+		winnerIdx !== null &&
+		gameState.players[winnerIdx]?.bonus === 'mad_scientist' &&
+		(pointsByPlayer[winnerIdx] ?? 0) < VICTORY_VP
 	// Winner + scoreboard only render when we actually have a finished game.
 	// A canceled one has no winner by definition, so it's the one case that
 	// renders without one. `visible` can be false even for a finished game
@@ -134,6 +141,7 @@ export function GameOverOverlay({
 				seatColors={seatColors}
 				canceled={canceled}
 				wonByForfeit={wonByForfeit}
+				wonByMadScientist={wonByMadScientist}
 			/>
 			<TabBar tab={tab} onTab={setTab} />
 			{tab === 'scores' && (
@@ -214,6 +222,7 @@ function Header({
 	seatColors,
 	canceled,
 	wonByForfeit,
+	wonByMadScientist,
 }: {
 	winnerIdx: number | null
 	playerOrder: string[]
@@ -223,6 +232,7 @@ function Header({
 	seatColors: readonly string[]
 	canceled: boolean
 	wonByForfeit: boolean
+	wonByMadScientist: boolean
 }) {
 	// Nobody won, so there is no seat to colour the header with.
 	if (canceled || winnerIdx === null) {
@@ -252,6 +262,11 @@ function Header({
 					{winnerIdx === meIdx
 						? 'Everyone else forfeited.'
 						: 'Won by forfeit.'}
+				</Text>
+			)}
+			{wonByMadScientist && !wonByForfeit && (
+				<Text style={styles.note}>
+					Three of every resource (mad scientist).
 				</Text>
 			)}
 		</View>

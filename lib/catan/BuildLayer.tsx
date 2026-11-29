@@ -10,6 +10,7 @@ import {
 	validBuildSuperCityVertices,
 	type BuildKind,
 } from './build'
+import { validObeliskVertices } from './bonus'
 import { EdgePiece } from './EdgePiece'
 import { FenceTokenPiece } from './FenceTokenPiece'
 import { validSettlementVertices } from './placement'
@@ -24,13 +25,19 @@ import { HauntSpotMarker, VertexPiece } from './VertexPiece'
 // `explorer_road` is the post_placement free-road pulse for the explorer
 // bonus — same edge validity as a paid road, just gated on a different phase.
 export type BoardTool =
-	BuildKind | 'super_city' | 'fence' | 'explorer_road' | 'haunt_spot'
+	| BuildKind
+	| 'super_city'
+	| 'obelisk'
+	| 'fence'
+	| 'explorer_road'
+	| 'haunt_spot'
 
 export type BuildSelection =
 	| { kind: 'road'; edge: Edge }
 	| { kind: 'settlement'; vertex: Vertex }
 	| { kind: 'city'; vertex: Vertex }
 	| { kind: 'super_city'; vertex: Vertex }
+	| { kind: 'obelisk'; vertex: Vertex }
 	| { kind: 'fence'; edge: Edge }
 	| { kind: 'explorer_road'; edge: Edge }
 	| { kind: 'haunt_spot'; vertex: Vertex }
@@ -74,8 +81,8 @@ export function BuildLayer({
 	} else if (tool === 'road') {
 		// Road Building dev card places free roads outside the main phase.
 		if (!inMain && !inRoadBuilding && !inSpecialBuild) return null
-	} else if (tool === 'super_city') {
-		// Super city (metropolitan) stays main-phase only.
+	} else if (tool === 'super_city' || tool === 'obelisk') {
+		// Super city (metropolitan) and obelisk (high priest) are main-only.
 		if (!inMain) return null
 	} else {
 		if (!inMain && !inSpecialBuild) return null
@@ -186,7 +193,9 @@ export function BuildLayer({
 			? validBuildSettlementVertices(state, meIdx)
 			: tool === 'city'
 				? validBuildCityVertices(state, meIdx)
-				: validBuildSuperCityVertices(state, meIdx)
+				: tool === 'obelisk'
+					? validObeliskVertices(state, meIdx)
+					: validBuildSuperCityVertices(state, meIdx)
 
 	const pendingVertex =
 		pending && pending.kind === tool && 'vertex' in pending

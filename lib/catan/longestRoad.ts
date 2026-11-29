@@ -14,16 +14,16 @@
 
 import { boardFor, edgeEndpoints, type Edge, type Vertex } from './board'
 import { effectiveLongestRoadLength } from './curses'
-import { edgeStateOf, vertexStateOf, type GameState } from './types'
+import { ownsRoadFor, vertexStateOf, type GameState } from './types'
 
 export const LONGEST_ROAD_THRESHOLD = 5
 
 export function longestRoadFor(state: GameState, playerIdx: number): number {
-	// Collect the player's roads. Small: up to 15 per player.
+	// Collect the player's roads (base + any caravaner co-located roads). Small:
+	// up to 15 per player.
 	const ownEdges: Edge[] = []
 	for (const edge of boardFor(state.variant).edges) {
-		const es = edgeStateOf(state, edge)
-		if (es.occupied && es.player === playerIdx) ownEdges.push(edge)
+		if (ownsRoadFor(state, playerIdx, edge)) ownEdges.push(edge)
 	}
 	if (ownEdges.length === 0) return 0
 
@@ -58,8 +58,7 @@ function walk(
 	let best = used.size
 	for (const e of boardFor(state.variant).adjacentEdges[head]) {
 		if (used.has(e)) continue
-		const es = edgeStateOf(state, e)
-		if (!es.occupied || es.player !== playerIdx) continue
+		if (!ownsRoadFor(state, playerIdx, e)) continue
 		const [a, b] = edgeEndpoints(e)
 		const next = a === head ? b : a
 		used.add(e)

@@ -81,6 +81,23 @@ import {
 	resolveHauntGhosts,
 	smithCostOf,
 	smithPortResourceOk,
+	// Set 4
+	bumpedSlot,
+	canBuildObelisk,
+	controlsNoCity,
+	isValidMonkKeep,
+	isValidObeliskDiscard,
+	madScientistWins,
+	monkKeepCount,
+	monkWindowOpen,
+	obeliskCount,
+	OBELISK_DISCARD,
+	OBELISK_VP,
+	SLOT_JACKPOT,
+	slotCounterOf,
+	validObeliskVertices,
+	zealotMultiplierFor,
+	zealotParityOf,
 } from '../lib/catan/bonus'
 import {
 	canAffordPurchase,
@@ -102,6 +119,8 @@ import {
 	gameSizeFor,
 	handChosenCurse,
 	handCurses,
+	ownsRoadFor,
+	ownsVertexFor,
 	producersAt,
 	type GameSize,
 	type GameState,
@@ -871,7 +890,11 @@ function testCurioCollector() {
 	const wrapped = wrapCurioPick(main, owedNine, 0, 3)
 	assert(wrapped.phase.kind === 'curio_pick', 'owed → opens curio_pick')
 	if (wrapped.phase.kind === 'curio_pick') {
-		equal(wrapped.phase.count, 6, 'pick count = owed before this roll (9 − 3)')
+		equal(
+			wrapped.phase.count,
+			6,
+			'pick count = owed before this roll (9 − 3)'
+		)
 		equal(wrapped.phase.owner, 0, 'owner is the active collector')
 	}
 	equal(
@@ -1900,6 +1923,240 @@ function testHaunt() {
 	)
 }
 
+// --- Set 4 ------------------------------------------------------------------
+
+function testZealot() {
+	let s = setBonus(baseState(), 1, 'zealot')
+	// Undeclared: neutral multiplier, no parity.
+	equal(zealotParityOf(s.players[1]), null, 'undeclared zealot has no parity')
+	equal(zealotMultiplierFor(s.players[1], 12), 1, 'undeclared → x1')
+	// Sworn to even: even hex doubles, odd hex pays nothing.
+	s = {
+		...s,
+		players: s.players.map((p, i) =>
+			i === 1 ? { ...p, zealotParity: 'even' as const } : p
+		),
+	}
+	equal(zealotMultiplierFor(s.players[1], 12), 2, 'even-sworn, even hex → x2')
+	equal(zealotMultiplierFor(s.players[1], 5), 0, 'even-sworn, odd hex → x0')
+	// A non-zealot is always neutral.
+	equal(zealotMultiplierFor(s.players[0], 12), 1, 'non-zealot → x1')
+}
+
+function testMonk() {
+	const s = setBonus(baseState(), 1, 'monk')
+	assert(!monkWindowOpen(s.players[1]), 'window shut by default')
+	const collecting = { ...s.players[1], monkCollecting: true }
+	assert(monkWindowOpen(collecting), 'window open while collecting')
+	// Keep ⌈half⌉: pool of 5 keeps 3.
+	const pool: ResourceHand = {
+		brick: 2,
+		wood: 1,
+		sheep: 1,
+		wheat: 1,
+		ore: 0,
+	}
+	equal(monkKeepCount(pool), 3, '⌈5/2⌉ = 3')
+	assert(
+		isValidMonkKeep(pool, {
+			brick: 2,
+			wood: 1,
+			sheep: 0,
+			wheat: 0,
+			ore: 0,
+		}),
+		'3 kept from the pool is valid'
+	)
+	assert(
+		!isValidMonkKeep(pool, {
+			brick: 2,
+			wood: 0,
+			sheep: 0,
+			wheat: 0,
+			ore: 0,
+		}),
+		'keeping only 2 is invalid'
+	)
+	assert(
+		!isValidMonkKeep(pool, {
+			brick: 0,
+			wood: 0,
+			sheep: 0,
+			wheat: 3,
+			ore: 0,
+		}),
+		'keeping more wheat than the pool holds is invalid'
+	)
+}
+
+function testMadScientist() {
+	const s = setBonus(baseState(), 1, 'mad_scientist')
+	const rich = {
+		...s.players[1],
+		resources: { brick: 3, wood: 3, sheep: 3, wheat: 3, ore: 3 },
+	}
+	assert(madScientistWins(rich), '3+ of every resource wins')
+	const short = {
+		...rich,
+		resources: { ...rich.resources, ore: 2 },
+	}
+	assert(!madScientistWins(short), '2 ore is not enough')
+	const notScientist = {
+		...s.players[0],
+		resources: { brick: 3, wood: 3, sheep: 3, wheat: 3, ore: 3 },
+	}
+	assert(
+		!madScientistWins(notScientist),
+		'only a mad scientist can win this way'
+	)
+}
+
+function testSlotJockey() {
+	equal(SLOT_JACKPOT, 3, 'jackpot at 3')
+	const b1 = bumpedSlot(0)
+	equal(b1.counter, 1, '0 → 1')
+	assert(!b1.triggered, 'not yet')
+	const b2 = bumpedSlot(1)
+	equal(b2.counter, 2, '1 → 2')
+	assert(!b2.triggered, 'still not')
+	const b3 = bumpedSlot(2)
+	equal(b3.counter, 0, 'resets on trigger')
+	assert(b3.triggered, 'third 7 triggers the jackpot')
+	equal(slotCounterOf(undefined), 0, 'absent counter reads 0')
+}
+
+function testHighPriest() {
+	const board = boardFor('standard')
+	const v = board.vertices[0]
+	let s = setBonus(baseState(), 1, 'high_priest')
+	// Give the high priest a plain settlement and a full ten-card hand.
+	s = {
+		...s,
+		vertices: {
+			...s.vertices,
+			[v]: {
+				occupied: true,
+				player: 1,
+				building: 'settlement',
+				placedTurn: 0,
+			},
+		},
+		players: s.players.map((p, i) =>
+			i === 1
+				? {
+						...p,
+						resources: {
+							brick: 2,
+							wood: 2,
+							sheep: 2,
+							wheat: 2,
+							ore: 2,
+						},
+					}
+				: p
+		),
+	}
+	assert(controlsNoCity(s, 1), 'no city yet')
+	assert(canBuildObelisk(s, 1), 'settlement + 10 cards + no city → can build')
+	equal(
+		validObeliskVertices(s, 1).length,
+		1,
+		'the one settlement is a target'
+	)
+	// Exactly ten, a sub-multiset of the hand.
+	assert(
+		isValidObeliskDiscard(s.players[1].resources, {
+			brick: 2,
+			wood: 2,
+			sheep: 2,
+			wheat: 2,
+			ore: 2,
+		}),
+		'ten cards is a valid payment'
+	)
+	assert(
+		!isValidObeliskDiscard(s.players[1].resources, {
+			brick: 2,
+			wood: 2,
+			sheep: 2,
+			wheat: 1,
+			ore: 2,
+		}),
+		'nine cards is not'
+	)
+	// A city anywhere blocks it; an existing obelisk caps at one.
+	const withCity = {
+		...s,
+		vertices: {
+			...s.vertices,
+			[board.vertices[2]]: {
+				occupied: true,
+				player: 1,
+				building: 'city' as const,
+				placedTurn: 0,
+			},
+		},
+	}
+	assert(!controlsNoCity(withCity, 1), 'a city is detected')
+	assert(!canBuildObelisk(withCity, 1), 'a city blocks the obelisk')
+	const withObelisk = {
+		...s,
+		vertices: {
+			...s.vertices,
+			[board.vertices[4]]: {
+				occupied: true,
+				player: 1,
+				building: 'obelisk' as const,
+				placedTurn: 0,
+			},
+		},
+	}
+	equal(obeliskCount(withObelisk, 1), 1, 'one obelisk counted')
+	assert(!canBuildObelisk(withObelisk, 1), 'one obelisk per game')
+	equal(OBELISK_VP, 5, 'obelisk is worth 5')
+	equal(OBELISK_DISCARD, 10, 'obelisk costs ten cards')
+}
+
+function testCaravaner() {
+	const board = boardFor('standard')
+	const v = board.vertices[0]
+	const e = board.edges[0]
+	let s = setBonus(baseState(), 1, 'caravaner')
+	// Seat 0 holds the real piece; the caravaner's co-located copy lives in the
+	// side-maps, so ownership reads through them for seat 1 only.
+	s = {
+		...s,
+		vertices: {
+			...s.vertices,
+			[v]: {
+				occupied: true,
+				player: 0,
+				building: 'settlement',
+				placedTurn: 0,
+			},
+		},
+		edges: {
+			...s.edges,
+			[e]: { occupied: true, player: 0, placedTurn: 0 },
+		},
+		caravanVertices: {
+			[v]: { player: 1, building: 'settlement', placedTurn: 1 },
+		},
+		caravanEdges: {
+			[e]: { player: 1, placedTurn: 1 },
+		},
+	}
+	assert(ownsVertexFor(s, 0, v), 'seat 0 owns the base settlement')
+	assert(ownsVertexFor(s, 1, v), 'seat 1 owns the co-located settlement')
+	assert(!ownsVertexFor(s, 2, v), 'an uninvolved seat owns neither')
+	assert(ownsRoadFor(s, 0, e), 'seat 0 owns the base road')
+	assert(ownsRoadFor(s, 1, e), 'seat 1 owns the co-located road')
+	// The side-maps are empty for a game without a caravaner, so ownership
+	// reads reduce to the base maps.
+	const noCaravan = { ...s, caravanVertices: {}, caravanEdges: {} }
+	assert(!ownsVertexFor(noCaravan, 1, v), 'no caravan → no co-located owner')
+}
+
 function main() {
 	const tests: Array<[string, () => void]> = [
 		['bonusOf sparse', testBonusOf],
@@ -1946,6 +2203,12 @@ function main() {
 		['size: variant table shape', testSizeVariantTable],
 		['size: descriptions', testSizeDescriptions],
 		['size: deal availability', testDealSizeAvailability],
+		['set4: zealot', testZealot],
+		['set4: monk', testMonk],
+		['set4: mad_scientist', testMadScientist],
+		['set4: slot_jockey', testSlotJockey],
+		['set4: high_priest', testHighPriest],
+		['set4: caravaner', testCaravaner],
 	]
 	for (const [name, fn] of tests) {
 		fn()

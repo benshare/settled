@@ -250,6 +250,11 @@ function BoardSvg({
 	)
 	const vertexPositions = computeVertexPositions(layout)
 	const ghostCorners = new Set(state.players.flatMap((p) => p.ghosts ?? []))
+	// Caravaner co-located pieces live off the base maps; a corner/edge that has
+	// one gets the companion piece drawn offset beside the real one.
+	const caravanCorners = new Set(
+		Object.keys(state.caravanVertices ?? {}) as Vertex[]
+	)
 	const portVisuals = computePortLayout(layout, state.ports ?? [])
 	const offsetX = (boxW - layout.width) / 2
 	const offsetY = (boxH - layout.height) / 2
@@ -306,10 +311,36 @@ function BoardSvg({
 						)
 					}
 				)}
+				{/* Caravaner's co-located roads: the same edge as another
+				    player's road, shifted perpendicular so both are visible. */}
+				{Object.entries(state.caravanEdges ?? {}).map(([eid, ce]) => {
+					if (!ce) return null
+					const [va, vb] = edgeEndpoints(eid as Edge)
+					const pa = vertexPositions[va]
+					const pb = vertexPositions[vb]
+					const len = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1
+					// Unit perpendicular to the edge.
+					const nx = -(pb.y - pa.y) / len
+					const ny = (pb.x - pa.x) / len
+					const off = layout.s * 0.24
+					return (
+						<EdgePiece
+							key={`caravan-${eid}`}
+							x1={pa.x + nx * off}
+							y1={pa.y + ny * off}
+							x2={pb.x + nx * off}
+							y2={pb.y + ny * off}
+							size={layout.s}
+							color={seatColor(state, ce.player)}
+						/>
+					)
+				})}
 				{Object.entries(state.vertices).map(([vid, vs]) => {
 					if (!vs || !vs.occupied) return null
 					const pos = vertexPositions[vid as Vertex]
-					const shared = ghostCorners.has(vid as Vertex)
+					const shared =
+						ghostCorners.has(vid as Vertex) ||
+						caravanCorners.has(vid as Vertex)
 					return (
 						<VertexPiece
 							key={vid}
@@ -329,6 +360,34 @@ function BoardSvg({
 						/>
 					)
 				})}
+				{/* Caravaner's co-located settlements/cities: drawn offset beside
+				    the real building that shares the corner. */}
+				{Object.entries(state.caravanVertices ?? {}).map(
+					([vid, cv]) => {
+						if (!cv) return null
+						const pos = vertexPositions[vid as Vertex]
+						if (!pos) return null
+						const vs = vertexStateOf(state, vid as Vertex)
+						return (
+							<VertexPiece
+								key={`caravan-${vid}`}
+								cx={
+									vs.occupied
+										? sharedCornerXs(
+												pos.x,
+												layout.s,
+												cv.building
+											).ghostX
+										: pos.x
+								}
+								cy={pos.y}
+								size={layout.s}
+								building={cv.building}
+								color={seatColor(state, cv.player)}
+							/>
+						)
+					}
+				)}
 				{state.players.flatMap((p, i) =>
 					(p.ghosts ?? []).map((v) => {
 						const pos = vertexPositions[v]

@@ -20,6 +20,7 @@ import {
 import type { BonusId, CurseId, GamblerMode } from './bonuses'
 import { bonusVariantFor } from './bonuses'
 import type { BuildKind } from './build'
+import { canPlaceUnderPower } from './curses'
 import {
 	gameSizeFor,
 	type BankKind,
@@ -503,7 +504,8 @@ export function wrapCurioPick(
 	activeIdx: number,
 	thisRollContribution: number
 ): { phase: Phase; players: PlayerState[] } {
-	const owedBefore = (players[activeIdx]?.curioOwed ?? 0) - thisRollContribution
+	const owedBefore =
+		(players[activeIdx]?.curioOwed ?? 0) - thisRollContribution
 	const carried = Math.max(0, thisRollContribution)
 	const nextPlayers = players.map((p, i) => {
 		if (i !== activeIdx) return p
@@ -515,7 +517,12 @@ export function wrapCurioPick(
 	})
 	if (owedBefore <= 0) return { phase, players: nextPlayers }
 	return {
-		phase: { kind: 'curio_pick', resume: phase, owner: activeIdx, count: owedBefore },
+		phase: {
+			kind: 'curio_pick',
+			resume: phase,
+			owner: activeIdx,
+			count: owedBefore,
+		},
 		players: nextPlayers,
 	}
 }
@@ -740,6 +747,9 @@ export function liquidatableTargets(
 	for (const [vid, vs] of Object.entries(state.vertices)) {
 		if (!vs?.occupied || vs.player !== playerIdx) continue
 		if (vs.placedTurn >= state.round) continue
+		// An obelisk (high_priest) is terminal and not liquidatable; one bonus per
+		// player means an accountant never holds one, but the type must be sound.
+		if (vs.building === 'obelisk') continue
 		out.push({ kind: vs.building, vertex: vid as Vertex })
 	}
 	return out
@@ -1053,4 +1063,192 @@ export function resolveHauntGhosts(state: GameState): {
 	})
 	if (spawned.length === 0) return { state, spawned }
 	return { state: { ...state, players }, spawned }
+}
+
+// === Set 4 ==================================================================
+
+// --- Zealot -----------------------------------------------------------------
+//
+// Start of game (post_placement): declare even or odd. Hexes whose number
+// token has that parity produce DOUBLE for the zealot; the other parity
+// produces NOTHING. Applied per-hex in `gainsFromHex` (so the forger copies
+// the zealot's effective 0-or-2× gain), stacking under the city/underdog
+// factors — a ×0 short-circuits to nothing.
+export function zealotParityOf(
+	p: PlayerState | undefined
+): 'even' | 'odd' | null {
+	if (p?.bonus !== 'zealot') return null
+	return p.zealotParity ?? null
+}
+
+export function zealotMultiplierFor(
+	p: PlayerState | undefined,
+	hexNumber: HexNumber
+): 0 | 1 | 2 {
+	const parity = zealotParityOf(p)
+	if (parity === null) return 1
+	const hexEven = hexNumber % 2 === 0
+	return (parity === 'even') === hexEven ? 2 : 0
+}
+
+// --- Monk -------------------------------------------------------------------
+//
+// If the monk makes no purchase during their turn, a window opens: until their
+// next turn, every resource they gain from PRODUCTION also sets a copy aside in
+// `monkCopies`. At the monk's next roll (the window's last capture) they keep
+// ⌈half⌉ of the copies and discard the rest. "build"/purchase = any road /
+// settlement / city / dev-card buy (`builtThisTurn`); a pure trade is not one.
+export function monkWindowOpen(p: PlayerState | undefined): boolean {
+	return p?.bonus === 'monk' && !!p.monkCollecting
+}
+
+// Should the monk's no-purchase window open as their turn ends?
+export function openMonkWindowOnEndTurn(p: PlayerState | undefined): boolean {
+	return p?.bonus === 'monk' && !p.builtThisTurn
+}
+
+export function handTotal(hand: ResourceHand): number {
+	let n = 0
+	for (const r of RESOURCES) n += hand[r]
+	return n
+}
+
+export function monkKeepCount(pool: ResourceHand): number {
+	return Math.ceil(handTotal(pool) / 2)
+}
+
+// `keep` is a valid monk selection: a sub-multiset of `pool` totalling exactly
+// ⌈half⌉ of the pool.
+export function isValidMonkKeep(
+	pool: ResourceHand,
+	keep: ResourceHand
+): boolean {
+	for (const r of RESOURCES) {
+		if (!Number.isInteger(keep[r]) || keep[r] < 0) return false
+		if (keep[r] > pool[r]) return false
+	}
+	return handTotal(keep) === monkKeepCount(pool)
+}
+
+// --- Mad Scientist ----------------------------------------------------------
+//
+// Win the instant you start a turn — checked AFTER your roll resolves — holding
+// three or more of each of the five resources. No 7-discard exemption: the
+// discard limit is the whole challenge.
+export const MAD_SCIENTIST_EACH = 3
+
+export function madScientistWins(p: PlayerState | undefined): boolean {
+	if (p?.bonus !== 'mad_scientist') return false
+	return RESOURCES.every((r) => p.resources[r] >= MAD_SCIENTIST_EACH)
+}
+
+// --- Slot Jockey ------------------------------------------------------------
+//
+// Each 7 at the table bumps the counter; at 3 the jockey gets one free build of
+// their choice (road / settlement / city / dev card) the moment the 7 resolves,
+// and the counter resets. Public counter in `PlayerState.slotCounter`.
+export const SLOT_JACKPOT = 3
+
+export function slotCounterOf(p: PlayerState | undefined): number {
+	return p?.slotCounter ?? 0
+}
+
+// Next counter value after a 7, and whether it hit the jackpot (caller resets
+// to 0 and opens the free build).
+export function bumpedSlot(current: number): {
+	counter: number
+	triggered: boolean
+} {
+	const next = current + 1
+	if (next >= SLOT_JACKPOT) return { counter: 0, triggered: true }
+	return { counter: next, triggered: false }
+}
+
+// What a slot jockey can build for free.
+export type SlotBuildItem = 'road' | 'settlement' | 'city' | 'dev_card'
+
+// --- High Priest ------------------------------------------------------------
+//
+// While you control no city, discard any ten cards to turn one of your
+// settlements into an Obelisk: collects like a city (2/hex) and worth 5 VP.
+// Cities allowed afterward; exactly one obelisk per game. An obelisk is its own
+// `VertexBuilding` kind (VP 5 in `totalVP`, base 2 in `producersAt`).
+export const OBELISK_VP = 5
+export const OBELISK_PRODUCTION = 2
+export const OBELISK_DISCARD = 10
+
+export function controlsNoCity(state: GameState, playerIdx: number): boolean {
+	for (const v of Object.values(state.vertices)) {
+		if (v?.occupied && v.player === playerIdx && v.building === 'city') {
+			return false
+		}
+	}
+	return true
+}
+
+export function obeliskCount(state: GameState, playerIdx: number): number {
+	let n = 0
+	for (const v of Object.values(state.vertices)) {
+		if (v?.occupied && v.player === playerIdx && v.building === 'obelisk') {
+			n += 1
+		}
+	}
+	return n
+}
+
+function ownsPlainSettlement(state: GameState, playerIdx: number): boolean {
+	for (const v of Object.values(state.vertices)) {
+		if (
+			v?.occupied &&
+			v.player === playerIdx &&
+			v.building === 'settlement'
+		) {
+			return true
+		}
+	}
+	return false
+}
+
+export function canBuildObelisk(state: GameState, playerIdx: number): boolean {
+	const p = state.players[playerIdx]
+	if (p?.bonus !== 'high_priest') return false
+	if (!controlsNoCity(state, playerIdx)) return false
+	if (obeliskCount(state, playerIdx) > 0) return false
+	if (!ownsPlainSettlement(state, playerIdx)) return false
+	return handTotal(p.resources) >= OBELISK_DISCARD
+}
+
+// The settlements a high priest could convert to an obelisk right now: their
+// own plain settlements, when the obelisk is buildable and the power curse
+// (if any) doesn't block that corner. Empty unless `canBuildObelisk`.
+export function validObeliskVertices(
+	state: GameState,
+	playerIdx: number
+): Vertex[] {
+	if (!canBuildObelisk(state, playerIdx)) return []
+	const out: Vertex[] = []
+	for (const v of boardFor(state.variant).vertices) {
+		const vs = state.vertices[v]
+		if (
+			vs?.occupied &&
+			vs.player === playerIdx &&
+			vs.building === 'settlement' &&
+			canPlaceUnderPower(state, playerIdx, v)
+		)
+			out.push(v)
+	}
+	return out
+}
+
+// `discard` is a valid obelisk payment: a sub-multiset of the hand totalling
+// exactly ten cards.
+export function isValidObeliskDiscard(
+	hand: ResourceHand,
+	discard: ResourceHand
+): boolean {
+	for (const r of RESOURCES) {
+		if (!Number.isInteger(discard[r]) || discard[r] < 0) return false
+		if (discard[r] > hand[r]) return false
+	}
+	return handTotal(discard) === OBELISK_DISCARD
 }

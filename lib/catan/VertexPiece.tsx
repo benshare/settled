@@ -11,6 +11,7 @@ const PIECE_WIDTH: Record<PieceKind, number> = {
 	ghost: 0.36,
 	city: 0.62,
 	super_city: 0.72,
+	obelisk: 0.5,
 }
 
 // Horizontal centers for a building and a ghost sharing one corner: the pair
@@ -65,6 +66,17 @@ export function VertexPiece({
 	if (building === 'ghost') {
 		return (
 			<Ghost cx={cx} cy={cy} size={size} color={color} stroke={stroke} />
+		)
+	}
+	if (building === 'obelisk') {
+		return (
+			<Obelisk
+				cx={cx}
+				cy={cy}
+				size={size}
+				color={color}
+				stroke={stroke}
+			/>
 		)
 	}
 	return <City cx={cx} cy={cy} size={size} color={color} stroke={stroke} />
@@ -242,6 +254,46 @@ function City({
 		[cx + W / 2, bot],
 		[cx - W / 2, bot],
 		[cx - W / 2, eave],
+	]
+	return (
+		<Polygon
+			points={points.map((p) => p.join(',')).join(' ')}
+			fill={color}
+			stroke={pieceStroke}
+			strokeWidth={stroke}
+			strokeLinejoin="round"
+		/>
+	)
+}
+
+// A tall tapering pillar with a pyramidion cap — the high priest's monument.
+// Reads as distinct from a city's house silhouette: narrow and monolithic.
+function Obelisk({
+	cx,
+	cy,
+	size,
+	color,
+	stroke,
+}: {
+	cx: number
+	cy: number
+	size: number
+	color: string
+	stroke: number
+}) {
+	const H = size * 0.78
+	const baseW = size * 0.3
+	const topW = baseW * 0.52
+	const capH = H * 0.2
+	const top = cy - H / 2
+	const bot = cy + H / 2
+	const cap = top + capH
+	const points = [
+		[cx, top],
+		[cx + topW / 2, cap],
+		[cx + baseW / 2, bot],
+		[cx - baseW / 2, bot],
+		[cx - topW / 2, cap],
 	]
 	return (
 		<Polygon

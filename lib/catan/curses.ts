@@ -82,6 +82,10 @@ export function roadCountFor(state: GameState, playerIdx: number): number {
 	for (const e of Object.values(state.edges)) {
 		if (e?.occupied && e.player === playerIdx) n++
 	}
+	// A caravaner's co-located roads draw from the same supply.
+	for (const r of Object.values(state.caravanEdges ?? {})) {
+		if (r?.player === playerIdx) n++
+	}
 	return n
 }
 
@@ -99,6 +103,9 @@ export function settlementCountFor(
 			n++
 		}
 	}
+	for (const v of Object.values(state.caravanVertices ?? {})) {
+		if (v?.player === playerIdx && v.building === 'settlement') n++
+	}
 	return n
 }
 
@@ -106,6 +113,9 @@ export function cityCountFor(state: GameState, playerIdx: number): number {
 	let n = 0
 	for (const v of Object.values(state.vertices)) {
 		if (v?.occupied && v.player === playerIdx && v.building === 'city') n++
+	}
+	for (const v of Object.values(state.caravanVertices ?? {})) {
+		if (v?.player === playerIdx && v.building === 'city') n++
 	}
 	return n
 }
@@ -180,6 +190,8 @@ const VOLUNTARY_DISCARD_PHASES: Record<Phase['kind'], boolean> = {
 	curio_pick: true,
 	forger_pick: true,
 	magician_pick: true,
+	monk_pick: true,
+	slot_build: true,
 	special_build: true,
 	game_over: false,
 }

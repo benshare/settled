@@ -81,9 +81,29 @@ export type GameEvent =
 	// the one-honk-per-sender-per-turn rule, the log's "A honked B" line and
 	// the honked player's goose animation.
 	| { kind: 'honked'; player: number; from: number; at: string }
-	| { kind: 'road_built'; player: number; edge: string; at: string }
-	| { kind: 'settlement_built'; player: number; vertex: string; at: string }
-	| { kind: 'city_built'; player: number; vertex: string; at: string }
+	// `coLocated` marks a caravaner build that copied another player's piece on
+	// the same vertex/edge (set 4). Absent on ordinary builds.
+	| {
+			kind: 'road_built'
+			player: number
+			edge: string
+			coLocated?: boolean
+			at: string
+	  }
+	| {
+			kind: 'settlement_built'
+			player: number
+			vertex: string
+			coLocated?: boolean
+			at: string
+	  }
+	| {
+			kind: 'city_built'
+			player: number
+			vertex: string
+			coLocated?: boolean
+			at: string
+	  }
 	| { kind: 'discarded'; player: number; count: number; at: string }
 	// The avarice/age voluntary discard, any turn. Count only, like the 7's.
 	| { kind: 'voluntary_discarded'; player: number; count: number; at: string }
@@ -328,6 +348,26 @@ export type GameEvent =
 	// Haunt: the spots themselves stay private, so only the fact is logged.
 	| { kind: 'haunt_spots_set'; player: number; at: string }
 	| { kind: 'ghost_spawned'; player: number; vertex: string; at: string }
+	// --- Set-4 bonus events ------------------------------------------------
+	// Zealot declared its parity at the start of the game (post-placement).
+	| {
+			kind: 'zealot_declared'
+			player: number
+			parity: 'even' | 'odd'
+			at: string
+	  }
+	// Monk kept half (rounded up) of its captured production at the start of
+	// its turn; `keep` is what it retained (the rest was discarded).
+	| { kind: 'monk_kept'; player: number; keep: ResourceHand; at: string }
+	// High priest converted a settlement into an Obelisk; `discarded` is the
+	// ten cards it paid.
+	| {
+			kind: 'obelisk_built'
+			player: number
+			vertex: string
+			discarded: number
+			at: string
+	  }
 	// --- Forfeiting and ending ---------------------------------------------
 	// Two withdrawable, per-player declarations that a game can end without
 	// anyone reaching the VP threshold. A standing forfeit keeps the seat but
@@ -566,6 +606,26 @@ type GamesStore = {
 	setHauntSpots: (
 		gameId: string,
 		spots: [string, string]
+	) => Promise<ActionResult>
+
+	// --- Set-4 bonus actions -------------------------------------------------
+
+	// Zealot: declare even/odd parity at post-placement.
+	declareZealot: (
+		gameId: string,
+		parity: 'even' | 'odd'
+	) => Promise<ActionResult>
+
+	// Monk: keep ⌈half⌉ of the resources gathered during the no-purchase
+	// window, at the start of your turn.
+	monkKeep: (gameId: string, keep: ResourceHand) => Promise<ActionResult>
+
+	// Slot jockey: spend a reached jackpot on one free item. A board piece
+	// carries its location; a dev card carries neither.
+	slotBuildChoice: (
+		gameId: string,
+		item: 'road' | 'settlement' | 'city' | 'dev_card',
+		where?: { edge?: string; vertex?: string }
 	) => Promise<ActionResult>
 }
 
@@ -1189,6 +1249,33 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 		return callGameService(
 			{ action: 'set_haunt_spots', game_id: gameId, spots },
 			"Couldn't set haunt spots"
+		)
+	},
+
+	async declareZealot(gameId, parity) {
+		return callGameService(
+			{ action: 'declare_zealot', game_id: gameId, parity },
+			"Couldn't declare parity"
+		)
+	},
+
+	async monkKeep(gameId, keep) {
+		return callGameService(
+			{ action: 'monk_keep', game_id: gameId, keep },
+			"Couldn't keep resources"
+		)
+	},
+
+	async slotBuildChoice(gameId, item, where) {
+		return callGameService(
+			{
+				action: 'slot_build_choice',
+				game_id: gameId,
+				item,
+				...(where?.edge ? { edge: where.edge } : {}),
+				...(where?.vertex ? { vertex: where.vertex } : {}),
+			},
+			"Couldn't build"
 		)
 	},
 }))

@@ -511,7 +511,7 @@ function testEdgeMirrorIsInSync() {
 	const names = [...lib.matchAll(/\nfunction (apply[A-Za-z]+)\(/g)].map(
 		(m) => m[1]
 	)
-	equal(names.length, 15, 'one reducer per undoable action')
+	equal(names.length, 16, 'one reducer per undoable action')
 	names.push('startDevPlay')
 	for (const name of names) {
 		// The carpenter's cost is the one deliberate divergence: the edge names

@@ -13,7 +13,11 @@ import { canShepherdSwap, investorTokenCount } from '@/lib/catan/bonus'
 import { hasLegalRoadPlacement } from '@/lib/catan/dev'
 import { DevCardHand } from '@/lib/catan/DevCardHand'
 import { DevRollPicker } from '@/lib/catan/DevRollPicker'
-import { DiscardPanel, VoluntaryDiscardPanel } from '@/lib/catan/DiscardPanel'
+import {
+	DiscardPanel,
+	ObeliskDiscardPanel,
+	VoluntaryDiscardPanel,
+} from '@/lib/catan/DiscardPanel'
 import {
 	BUILD_ICON_GAP,
 	BuildTradeBar,
@@ -93,6 +97,9 @@ export function Dock({
 		setInvestOpen,
 		scoutBuyOpen,
 		setScoutBuyOpen,
+		obeliskPending,
+		onBuildObelisk,
+		onCancelObelisk,
 		onInvest,
 		submitBuyDevCard,
 		onShepherdSwap,
@@ -159,6 +166,13 @@ export function Dock({
 					submitting={submitting}
 					onSubmit={submitBuyDevCard}
 					onCancel={() => setScoutBuyOpen(false)}
+				/>
+			) : obeliskPending ? (
+				<ObeliskDiscardPanel
+					hand={gameState.players[meIdx].resources}
+					submitting={submitting}
+					onSubmit={onBuildObelisk}
+					onCancel={onCancelObelisk}
 				/>
 			) : (
 				<View style={styles.row}>
@@ -274,6 +288,7 @@ function BuildBar() {
 		canBuildThisTurn,
 		superCityEnabled,
 		fenceEnabled,
+		obeliskEnabled,
 		accountantEnabled,
 		investorEnabled,
 		onBuildToolSelect,
@@ -313,6 +328,10 @@ function BuildBar() {
 				myPlayer?.bonus === 'fencer' ? fenceEnabled : undefined
 			}
 			fenceActive={buildTool === 'fence'}
+			obeliskEnabled={
+				myPlayer?.bonus === 'high_priest' ? obeliskEnabled : undefined
+			}
+			obeliskActive={buildTool === 'obelisk'}
 			accountantEnabled={
 				myPlayer?.bonus === 'accountant' ? accountantEnabled : undefined
 			}
@@ -325,6 +344,7 @@ function BuildBar() {
 			onBuyCarpenterVP={onBuyCarpenterVP}
 			onSelectSuperCity={() => onBuildToolSelect('super_city')}
 			onSelectFence={() => onBuildToolSelect('fence')}
+			onSelectObelisk={() => onBuildToolSelect('obelisk')}
 			onAccountant={() => onBuildToolSelect('liquidate')}
 			onInvest={() => setInvestOpen(true)}
 		/>

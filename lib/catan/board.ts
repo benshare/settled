@@ -245,8 +245,16 @@ export const EXPANDED_SPIRAL_SEQUENCE: readonly HexNumber[] = [
 // Vertex buildings only. An occupied edge is implicitly a road.
 // `super_city` is the metropolitan-bonus upgrade above `city` — worth 3 VP
 // and yielding 3 resources per producing adjacent hex.
+// `obelisk` is the high_priest-bonus upgrade from a settlement — worth 5 VP
+// and yielding 2 per producing adjacent hex (city-rate). Terminal (not
+// upgradeable) and not a city, so it never trips the "control no city" gate.
 // Haunt ghosts are not vertex buildings — see `PlayerState.ghosts`.
-export const VERTEX_BUILDINGS = ['settlement', 'city', 'super_city'] as const
+export const VERTEX_BUILDINGS = [
+	'settlement',
+	'city',
+	'super_city',
+	'obelisk',
+] as const
 export type VertexBuilding = (typeof VERTEX_BUILDINGS)[number]
 
 // --- Ports (harbors) -------------------------------------------------------

@@ -30,6 +30,8 @@ export type PendingPhase =
 	| { kind: 'curio_pick'; owner: number }
 	| { kind: 'forger_pick'; queue: { idx: number }[] }
 	| { kind: 'magician_pick'; roller: number }
+	| { kind: 'monk_pick'; owner: number }
+	| { kind: 'slot_build'; owner: number }
 	| { kind: 'special_build'; queue: number[] }
 	| { kind: 'game_over' }
 
@@ -70,6 +72,9 @@ export function pendingSeats(
 			return phase.queue.length > 0 ? [phase.queue[0].idx] : []
 		case 'magician_pick':
 			return [phase.roller]
+		case 'monk_pick':
+		case 'slot_build':
+			return [phase.owner]
 		case 'special_build':
 			return phase.queue.length > 0 ? [phase.queue[0]] : []
 		case 'game_over':

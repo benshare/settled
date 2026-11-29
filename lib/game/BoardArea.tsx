@@ -12,6 +12,7 @@
 import { ActionLog } from '@/lib/catan/ActionLog'
 import { BoardLegend } from '@/lib/catan/BoardLegend'
 import { BoardView } from '@/lib/catan/BoardView'
+import type { BuildSelection } from '@/lib/catan/BuildLayer'
 import { BonusSelection } from '@/lib/catan/BonusSelection'
 import type { Vertex } from '@/lib/catan/board'
 import { CurioPickBanner } from '@/lib/catan/CurioPickBanner'
@@ -26,6 +27,11 @@ import {
 	HauntStatusBanner,
 	SpecialistDeclareBanner,
 } from '@/lib/catan/PostPlacementOverlay'
+import {
+	MonkKeepBanner,
+	SlotBuildBanner,
+	ZealotDeclareBanner,
+} from '@/lib/catan/Set4Banners'
 import { setupSettlementOrdinals } from '@/lib/catan/placement'
 import { distributeResources } from '@/lib/catan/roll'
 import { ScoutPickOverlay } from '@/lib/catan/ScoutPickOverlay'
@@ -131,6 +137,14 @@ export function BoardArea({
 		onConfirmMetropolitanCost,
 		onSetSpecialistResource,
 		onSetHauntSpots,
+		onDeclareZealot,
+		monkPick,
+		onMonkKeep,
+		slotBuild,
+		slotBuildItem,
+		onSlotBuildItem,
+		onSlotBuildDevCard,
+		onSlotBuildSpot,
 	} = useGameScreen()
 
 	// What every number in range would pay the viewer, for the magician
@@ -298,6 +312,23 @@ export function BoardArea({
 						onConfirm={onClaimCurio}
 					/>
 				)}
+			{monkPick && (
+				<MonkKeepBanner
+					pool={monkPick.pool}
+					keepCount={monkPick.keepCount}
+					submitting={submitting}
+					onConfirm={onMonkKeep}
+				/>
+			)}
+			{slotBuild && (
+				<SlotBuildBanner
+					available={slotBuild.available}
+					armed={slotBuildItem}
+					submitting={submitting}
+					onPickItem={onSlotBuildItem}
+					onPickDevCard={onSlotBuildDevCard}
+				/>
+			)}
 			{/* Persistent reminder that curio cards are owed — shown on and off
 			    turn (it may bear on trading mid-round) until they're collected at
 			    the start of the viewer's next turn. Hidden while the pick banner
@@ -321,6 +352,13 @@ export function BoardArea({
 					waitingOn={postPlacementData.waitingOn}
 					submitting={submitting}
 					onConfirm={onSetSpecialistResource}
+				/>
+			)}
+			{postPlacementData?.kind === 'zealot' && (
+				<ZealotDeclareBanner
+					waitingOn={postPlacementData.waitingOn}
+					submitting={submitting}
+					onConfirm={onDeclareZealot}
 				/>
 			)}
 			{postPlacementData?.kind === 'explorer' && (
@@ -372,33 +410,55 @@ export function BoardArea({
 							: undefined
 					}
 					build={
-						buildTool &&
-						buildTool !== 'liquidate' &&
-						(isMyActiveTurn || isMySpecialBuild) &&
-						!tradePanelOpen
+						// Slot jockey's free build: an armed piece turns the
+						// board into a one-tap placer, sending the located
+						// choice straight to the server (not the local queue).
+						slotBuild && slotBuildItem
 							? {
 									meIdx,
-									tool: buildTool,
-									onSelect: onBuildSpotSelect,
+									tool: slotBuildItem,
+									onSelect: (sel: BuildSelection) => {
+										if (sel.kind === 'road')
+											onSlotBuildSpot('road', {
+												edge: sel.edge,
+											})
+										else if (sel.kind === 'settlement')
+											onSlotBuildSpot('settlement', {
+												vertex: sel.vertex,
+											})
+										else if (sel.kind === 'city')
+											onSlotBuildSpot('city', {
+												vertex: sel.vertex,
+											})
+									},
 								}
-							: inRoadBuilding && isCurrentPlayer
+							: buildTool &&
+								  buildTool !== 'liquidate' &&
+								  (isMyActiveTurn || isMySpecialBuild) &&
+								  !tradePanelOpen
 								? {
 										meIdx,
-										tool: 'road',
+										tool: buildTool,
 										onSelect: onBuildSpotSelect,
 									}
-								: postPlacementTool
+								: inRoadBuilding && isCurrentPlayer
 									? {
 											meIdx,
-											tool: postPlacementTool,
+											tool: 'road',
 											onSelect: onBuildSpotSelect,
-											selected:
-												postPlacementTool ===
-												'haunt_spot'
-													? (hauntPicks as Vertex[])
-													: undefined,
 										}
-									: undefined
+									: postPlacementTool
+										? {
+												meIdx,
+												tool: postPlacementTool,
+												onSelect: onBuildSpotSelect,
+												selected:
+													postPlacementTool ===
+													'haunt_spot'
+														? (hauntPicks as Vertex[])
+														: undefined,
+											}
+										: undefined
 					}
 					liquidate={
 						buildTool === 'liquidate' &&

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { colors, font, spacing } from '../theme'
 import { RESOURCES, type Resource } from './board'
 import { Button } from '../modules/Button'
+import { OBELISK_DISCARD } from './bonus'
 import { VOLUNTARY_MIN_DISCARD } from './curses'
 import { handSize } from './robber'
 import { CardFan, type CardFanEntry, type CardFanSize } from './ResourceHand'
@@ -151,6 +152,74 @@ export function VoluntaryDiscardPanel({
 				{total < VOLUNTARY_MIN_DISCARD
 					? `Pick at least ${VOLUNTARY_MIN_DISCARD}`
 					: `Discard ${total}`}
+			</Button>
+		</View>
+	)
+}
+
+// High priest's obelisk payment: discard exactly ten cards of the player's
+// choosing to convert the tapped settlement. Replaces the hand like the
+// voluntary-discard composer; Confirm enabled only at exactly ten.
+export function ObeliskDiscardPanel({
+	hand,
+	submitting,
+	onSubmit,
+	onCancel,
+}: {
+	hand: ResourceHand
+	submitting: boolean
+	onSubmit: (selection: ResourceHand) => void
+	onCancel: () => void
+}) {
+	const [sel, setSel] = useState<ResourceHand>(EMPTY)
+	const total = handSize(sel)
+	const ready = total === OBELISK_DISCARD && !submitting
+
+	function add(r: Resource) {
+		if (sel[r] >= hand[r] || total >= OBELISK_DISCARD) return
+		setSel({ ...sel, [r]: sel[r] + 1 })
+	}
+	function take(r: Resource) {
+		if (sel[r] <= 0) return
+		setSel({ ...sel, [r]: sel[r] - 1 })
+	}
+
+	return (
+		<View style={styles.wrap}>
+			<View style={styles.headerRow}>
+				<Text style={styles.title}>Raise Obelisk</Text>
+				<Pressable
+					onPress={onCancel}
+					style={({ pressed }) => [
+						styles.linkBtn,
+						pressed && styles.pressed,
+					]}
+				>
+					<Ionicons name="close" size={14} color={colors.text} />
+					<Text style={styles.linkBtnLabel}>Cancel</Text>
+				</Pressable>
+			</View>
+			<Text style={styles.hint}>
+				High priest: discard exactly {OBELISK_DISCARD} cards to turn the
+				settlement into an Obelisk.
+			</Text>
+
+			<DiscardComposer
+				hand={hand}
+				selection={sel}
+				required={OBELISK_DISCARD}
+				onAdd={add}
+				onTake={take}
+			/>
+
+			<Button
+				onPress={() => onSubmit(sel)}
+				disabled={!ready}
+				loading={submitting}
+			>
+				{total === OBELISK_DISCARD
+					? 'Raise Obelisk'
+					: `Pick ${OBELISK_DISCARD - total} more`}
 			</Button>
 		</View>
 	)

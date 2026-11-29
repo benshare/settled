@@ -12,7 +12,11 @@
 import { hasLegalRoadPlacement } from '@/lib/catan/dev'
 import { DevCardHand } from '@/lib/catan/DevCardHand'
 import { DevRollPicker } from '@/lib/catan/DevRollPicker'
-import { DiscardPanel, VoluntaryDiscardPanel } from '@/lib/catan/DiscardPanel'
+import {
+	DiscardPanel,
+	ObeliskDiscardPanel,
+	VoluntaryDiscardPanel,
+} from '@/lib/catan/DiscardPanel'
 import { canShepherdSwap } from '@/lib/catan/bonus'
 import type { Resource } from '@/lib/catan/board'
 import { InvestmentTokens } from '@/lib/catan/InvestmentTokens'
@@ -100,6 +104,9 @@ export function BottomArea() {
 		scoutBuyOpen,
 		setScoutBuyOpen,
 		submitBuyDevCard,
+		obeliskPending,
+		onBuildObelisk,
+		onCancelObelisk,
 		onUndo,
 		pendingWin,
 	} = useGameScreen()
@@ -116,7 +123,10 @@ export function BottomArea() {
 	// Either discard composer, or the scout's dev-card payment, takes the
 	// hand's place, and with it the rows that hang off the hand.
 	const composingDiscard =
-		owedDiscard !== null || voluntaryDiscardOpen || scoutBuyOpen
+		owedDiscard !== null ||
+		voluntaryDiscardOpen ||
+		scoutBuyOpen ||
+		obeliskPending !== null
 
 	return (
 		<>
@@ -288,6 +298,13 @@ export function BottomArea() {
 								submitting={submitting}
 								onSubmit={submitBuyDevCard}
 								onCancel={() => setScoutBuyOpen(false)}
+							/>
+						) : obeliskPending ? (
+							<ObeliskDiscardPanel
+								hand={gameState.players[meIdx].resources}
+								submitting={submitting}
+								onSubmit={onBuildObelisk}
+								onCancel={onCancelObelisk}
 							/>
 						) : (
 							/* `displayHand`, not the live hand: a card a reveal
