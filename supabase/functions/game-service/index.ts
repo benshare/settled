@@ -11699,7 +11699,7 @@ async function handlePlayDevCard(
 	// across the table stays uncapped. A 2-player table is always uncapped.
 	const perPlayerCap =
 		effectiveMonopolyCap(
-			state.config.limitMonopoly,
+			!!state.config.limitMonopoly,
 			started.players.length
 		) ?? Infinity
 	let stolen = 0
