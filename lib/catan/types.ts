@@ -461,6 +461,14 @@ export type PlayerState = {
 	// The move is compulsory — a forger cannot roll until it is true. Reset
 	// on end_turn.
 	forgerMovedThisTurn?: boolean
+	// `forger`: copied cards owed, accumulated as other players (and the forger
+	// themselves) gain from the token's hex. The cards are NOT taken at the
+	// triggering roll — they land once the forger's OWN next roll resolves to
+	// `main` (`applyForgerPayout`), so they reach the hand at the start of the
+	// forger's turn, after the roll. When the forger's own roll triggered the
+	// copy, that exit is the same resolution, so the cards arrive at once.
+	// Deliberately crosses turns; legacy hands with no field read as empty.
+	forgerOwed?: ResourceHand
 	// `investor`: set-aside investment tokens keyed by resource. Each token
 	// cost 3 of that resource and pays 1 back at the start of the player's
 	// turn, with no cap on how many. Set-aside cards live here, NOT in

@@ -18,6 +18,7 @@ import {
 	canInvest,
 	forgerTokenHex,
 	isOwnFence,
+	affordableScoutSwaps,
 	liquidatableTargets,
 	mustMoveForgerToken,
 	validObeliskVertices,
@@ -1575,8 +1576,14 @@ function useGameScreenState(gameId: string) {
 		if (!game || !myPlayer) return
 		// A scout picks the cards to pay with by tapping their hand (wheat and
 		// sheep are interchangeable), so the buy opens that composer instead —
-		// it is its own confirmation, so the opt-in confirm is skipped.
+		// it is its own confirmation, so the opt-in confirm is skipped. But when
+		// the hand affords exactly one payment combination there's nothing to
+		// compose, so buy with it straight away and skip the composer.
 		if (myPlayer.bonus === 'scout') {
+			const affordable = affordableScoutSwaps(myPlayer.resources)
+			if (affordable.length === 1) {
+				return submitBuyDevCard(affordable[0])
+			}
 			const opening = !scoutBuyOpen
 			setScoutBuyOpen(opening)
 			if (opening) {

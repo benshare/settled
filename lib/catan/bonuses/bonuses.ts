@@ -236,10 +236,11 @@ export const BONUS_POOL: readonly Bonus[] = [
 		id: 'forger',
 		title: 'Forger',
 		description:
-			'Each turn, move your forger token to an adjacent hex before rolling. When its hex is rolled, copy what another player collects there.',
+			'Each turn, move your forger token to an adjacent hex before rolling. When its hex is rolled, copy whatever the player who gained the most from it collected. The cards reach you at the start of your next turn.',
 		clarifications: [
 			'The token starts on the desert.',
 			'You still copy if the robber is blocking that hex.',
+			'If your own roll triggers the copy, the cards arrive this turn, after you roll.',
 		],
 		icon: 'copy-outline',
 		set: '2',

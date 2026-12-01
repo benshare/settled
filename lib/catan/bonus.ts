@@ -571,6 +571,33 @@ export function canMoveForgerToken(
 	return hexesAdjacentTo(from, variant).includes(target)
 }
 
+// Hand over the forger's accumulated copied cards and clear the owed bucket.
+// Called at every point the forger's OWN roll resolves to `main` — the non-7
+// path and all three 7-chain exits — so the cards reach the hand only at the
+// start of the forger's turn, after the roll, and no 7 in between (not even
+// the forger's own) can take them. When the forger's own roll triggered the
+// copy, `forgerOwed` already holds it at this exit, so it lands at once. No-op
+// (no change) when nothing is owed. Mirrors `applyShepherdPayout`'s contract.
+export function applyForgerPayout(
+	state: GameState,
+	idx: number
+): { players: PlayerState[]; paid: boolean } {
+	const owed = state.players[idx]?.forgerOwed
+	if (!owed) return { players: state.players, paid: false }
+	let total = 0
+	for (const r of RESOURCES) total += owed[r]
+	if (total <= 0) return { players: state.players, paid: false }
+	const players = state.players.map((p, i) => {
+		if (i !== idx) return p
+		const next = { ...p.resources }
+		for (const r of RESOURCES) next[r] += owed[r]
+		const paid: PlayerState = { ...p, resources: next }
+		delete paid.forgerOwed
+		return paid
+	})
+	return { players, paid: true }
+}
+
 // --- Scout ------------------------------------------------------------------
 //
 // A scout's dev card may be paid with wheat and sheep interchangeable: 1 sheep

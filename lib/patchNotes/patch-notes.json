@@ -130,5 +130,12 @@
 			"Slot Jockey: every 7 at the table ticks you up; on the third, build one item free.",
 			"High Priest: while you hold no city, discard ten cards to raise one of your settlements into an Obelisk worth 5 points."
 		]
+	},
+	{
+		"id": "2026-12-01.1",
+		"notes": [
+			"Scout: when only one combination of cards can pay for a dev card, it's bought right away without the payment picker.",
+			"Forger: you now automatically copy whoever gained the most from your token's hex, and the copied cards arrive at the start of your next turn."
+		]
 	}
 ]

@@ -756,6 +756,10 @@ type PlayerState = {
 	curioOwed?: number
 	forgerToken?: Hex
 	forgerMovedThisTurn?: boolean
+	// forger: copied cards owed, deferred to the forger's own next roll→main
+	// exit (applyForgerPayout) so they land at the start of their turn. Crosses
+	// turns; legacy hands with no field read as empty.
+	forgerOwed?: ResourceHand
 	// Set 3.
 	// Round in which the magician last cast; only consulted where the bonus
 	// has a cooldown, which no size declares today.
@@ -3417,6 +3421,31 @@ function mustMoveForgerToken(p: PlayerState): boolean {
 	return p.bonus === 'forger' && !p.forgerMovedThisTurn
 }
 
+// Hand over the forger's accumulated copied cards and clear the owed bucket.
+// Called at every point the forger's OWN roll resolves to `main`, so the cards
+// land at the start of the forger's turn (after the roll) and no 7 in between
+// can take them; when their own roll triggered the copy, `forgerOwed` already
+// holds it here, so it lands at once. No-op when nothing is owed.
+function applyForgerPayout(
+	state: GameState,
+	idx: number
+): { players: PlayerState[]; paid: boolean } {
+	const owed = state.players[idx]?.forgerOwed
+	if (!owed) return { players: state.players, paid: false }
+	let total = 0
+	for (const r of RESOURCES) total += owed[r]
+	if (total <= 0) return { players: state.players, paid: false }
+	const players = state.players.map((p, i) => {
+		if (i !== idx) return p
+		const next = { ...p.resources }
+		for (const r of RESOURCES) next[r] += owed[r]
+		const paid: PlayerState = { ...p, resources: next }
+		delete paid.forgerOwed
+		return paid
+	})
+	return { players, paid: true }
+}
+
 // Mirror of lib/catan/bonus.ts: wheat and sheep are interchangeable, ore is not.
 const SCOUT_SWAP_RESOURCES: readonly Resource[] = ['sheep', 'wheat']
 
@@ -5608,6 +5637,12 @@ async function applyRollOutcome(
 				{ ...state, players: investorResult.players },
 				activeIdx
 			)
+			// Forger: a 7 produces no copy of its own, but this is the roller's
+			// own roll→main exit, so any copies owed from prior turns land here.
+			const forgerPay = applyForgerPayout(
+				{ ...state, players: shepherdResult.players },
+				activeIdx
+			)
 			const rollEvents = [
 				...nomadResult.events,
 				...investorResult.events,
@@ -5619,7 +5654,7 @@ async function applyRollOutcome(
 			// accumulate — a 7 is never a 2/12).
 			const curioWrap = wrapCurioPick(
 				mainPhase,
-				shepherdResult.players,
+				forgerPay.players,
 				activeIdx,
 				0
 			)
@@ -5917,55 +5952,63 @@ async function applyRollOutcome(
 		stateAfter = { ...stateAfter, players: nextPlayers }
 	}
 
-	// Forger: queue picks for any forger whose token's hex rolled AND for whom
-	// two or more other players would gain from that hex this roll (a lone
-	// candidate is copied outright). Skipped on bonus rolls. Sourced from
-	// `gainsFromHex`, NOT `perHex` — the forger copies through the robber, so
-	// a blocked token hex still pays them.
-	const forgerQueue: ForgerPickEntry[] = []
+	// Forger: for any forger whose token's hex rolled, copy the cards of the one
+	// player who gained the MOST from that hex (ties → lowest seat). There's no
+	// prompt — the richest producer is taken automatically. The copy is deferred
+	// into `forgerOwed` rather than paid now; it lands at the forger's own next
+	// roll→main exit (applyForgerPayout below / in the 7-chain exits), so it
+	// reaches the hand at the start of their turn. When the forger's OWN roll
+	// triggered the copy, that exit is this very resolution. Skipped on bonus
+	// rolls. Sourced from `gainsFromHex`, NOT `perHex` — the forger copies
+	// through the robber, so a blocked token hex still pays them.
 	if (options.distributeOnlyTo === undefined) {
 		stateAfter.players.forEach((p, idx) => {
 			if (p.bonus !== 'forger') return
 			const hex = forgerTokenHex(p, state.robber)
 			const perPlayer = gainsFromHex(state, hex, total)
-			const candidates: Record<number, ResourceHand> = {}
+			let best: { target: number; gain: ResourceHand } | null = null
 			for (const cidStr of Object.keys(perPlayer)) {
 				const cid = Number(cidStr)
 				if (cid === idx) continue
-				if (handTotal(perPlayer[cid]) <= 0) continue
-				candidates[cid] = perPlayer[cid]
+				const gain = perPlayer[cid]
+				if (handTotal(gain) <= 0) continue
+				if (best === null || handTotal(gain) > handTotal(best.gain)) {
+					best = { target: cid, gain }
+				}
 			}
-			const candidateIds = Object.keys(candidates).map(Number)
-			if (candidateIds.length === 1) {
-				// Only one player to copy from — there's nothing to choose, so
-				// resolve it immediately instead of prompting.
-				const target = candidateIds[0]
-				const gain = candidates[target]
-				nextPlayers = nextPlayers.map((p, i) => {
-					if (i !== idx) return p
-					const r = p.resources
-					return {
-						...p,
-						resources: {
-							brick: r.brick + gain.brick,
-							wood: r.wood + gain.wood,
-							sheep: r.sheep + gain.sheep,
-							wheat: r.wheat + gain.wheat,
-							ore: r.ore + gain.ore,
-						},
-					}
-				})
-				events.push({
-					kind: 'forger_copy',
-					player: idx,
-					target,
-					gain,
-					at: new Date().toISOString(),
-				})
-			} else if (candidateIds.length > 1) {
-				forgerQueue.push({ idx, hex, gainsByCandidate: candidates })
-			}
+			if (best === null) return
+			const gain = best.gain
+			nextPlayers = nextPlayers.map((q, i) => {
+				if (i !== idx) return q
+				const owed = q.forgerOwed
+				return {
+					...q,
+					forgerOwed: {
+						brick: (owed?.brick ?? 0) + gain.brick,
+						wood: (owed?.wood ?? 0) + gain.wood,
+						sheep: (owed?.sheep ?? 0) + gain.sheep,
+						wheat: (owed?.wheat ?? 0) + gain.wheat,
+						ore: (owed?.ore ?? 0) + gain.ore,
+					},
+				}
+			})
+			events.push({
+				kind: 'forger_copy',
+				player: idx,
+				target: best.target,
+				gain,
+				at: new Date().toISOString(),
+			})
 		})
+		// Pay the active roller's owed copies now: this roll's copy (if their own
+		// token hex rolled) plus anything accumulated on other players' turns
+		// lands at this roll→main exit.
+		const forgerPay = applyForgerPayout(
+			{ ...stateAfter, players: nextPlayers },
+			activeIdx
+		)
+		nextPlayers = forgerPay.players
+		stateAfter = { ...stateAfter, players: nextPlayers }
 	}
 
 	const mainPhase: Phase = { kind: 'main', roll: dice, trade: null }
@@ -5974,9 +6017,10 @@ async function applyRollOutcome(
 	// On a bonus roll, no sub-phases fire and we don't want to stomp the
 	// active main phase (we're already inside it). Skip the phase update.
 	if (options.distributeOnlyTo === undefined) {
-		// Resolution order: forger (others' reactions) outside the active
-		// collector's own curio pick, which sits innermost above main. We chain
-		// via the recursive `resume` field on the sub-phase variants.
+		// The forger no longer opens a sub-phase — its copy is auto-resolved and
+		// deferred above — so the collector's own curio pick is the only
+		// post-production reaction left to wrap. We chain via the recursive
+		// `resume` field on the sub-phase variants.
 		const curioWrap = wrapCurioPick(
 			mainPhase,
 			nextPlayers,
@@ -5984,17 +6028,9 @@ async function applyRollOutcome(
 			curioThisRollActive
 		)
 		nextPlayers = curioWrap.players
-		const afterForger: Phase = curioWrap.phase
-		nextPhase =
-			forgerQueue.length > 0
-				? {
-						kind: 'forger_pick',
-						resume: afterForger,
-						queue: forgerQueue,
-					}
-				: afterForger
+		nextPhase = curioWrap.phase
 		// Magician: if the roller is a magician, open the post-roll window
-		// first (outermost), before any curio/forger reactions from others.
+		// first (outermost), before any curio reaction.
 		if (magicianWindow) {
 			nextPhase = {
 				kind: 'magician_pick',
@@ -9895,6 +9931,10 @@ async function exitRobberChain(
 		const shepherdResult = applyShepherdPayout(state, roller)
 		players = shepherdResult.players
 		events.push(...shepherdResult.events)
+		// Forger: the roller's own roll→main exit, so copies owed from prior
+		// turns land now (a 7 itself produces no copy).
+		const forgerPay = applyForgerPayout({ ...state, players }, roller)
+		players = forgerPay.players
 	}
 
 	let finalState: GameState = { ...state, players, phase: nextPhase }

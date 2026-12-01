@@ -21,6 +21,7 @@ import {
 	canBuyCarpenterVP,
 	canMoveForgerToken,
 	forgerTokenHex,
+	applyForgerPayout,
 	mustMoveForgerToken,
 	canChooseRoll,
 	canReroll,
@@ -1030,6 +1031,30 @@ function testForger() {
 		!mustMoveForgerToken({ ...active, bonus: 'scout' }),
 		'non-forger owes nothing'
 	)
+
+	// Deferred copy payout: owed cards land in the hand and clear the bucket.
+	const owedState = setBonus(baseState(), 0, 'forger')
+	const owed: GameState = {
+		...owedState,
+		players: owedState.players.map((pl, i) =>
+			i === 0
+				? {
+						...pl,
+						resources: hand({ brick: 1 }),
+						forgerOwed: hand({ wheat: 2, ore: 1 }),
+					}
+				: pl
+		),
+	}
+	const paid = applyForgerPayout(owed, 0)
+	assert(paid.paid, 'forger payout reports it paid')
+	equal(paid.players[0].resources.wheat, 2, 'owed wheat lands')
+	equal(paid.players[0].resources.ore, 1, 'owed ore lands')
+	equal(paid.players[0].resources.brick, 1, 'existing cards untouched')
+	equal(paid.players[0].forgerOwed, undefined, 'owed bucket cleared')
+	// Nothing owed is a no-op.
+	const again = applyForgerPayout({ ...owed, players: paid.players }, 0)
+	assert(!again.paid, 'nothing owed → no payout')
 }
 
 function testScout() {
