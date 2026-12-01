@@ -257,6 +257,18 @@ export function monopolyCap(playerCount: number): number {
 	return playerCount > 4 ? 2 : 3
 }
 
+// The per-opponent Monopoly ceiling actually in effect: null (uncapped) when
+// the limit is off, and ALSO at a 2-player table — with one opponent, taking
+// everything of the named resource is the whole point. Otherwise `monopolyCap`.
+export function effectiveMonopolyCap(
+	limitMonopoly: boolean,
+	playerCount: number
+): number | null {
+	if (!limitMonopoly) return null
+	if (playerCount <= 2) return null
+	return monopolyCap(playerCount)
+}
+
 // Human-readable one-liner for a game's config relative to DEFAULT_CONFIG.
 // Only non-default options get called out. Example outputs:
 //   "3 player game"

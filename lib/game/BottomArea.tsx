@@ -28,7 +28,7 @@ import {
 	shepherdPendingLabel,
 } from '@/lib/catan/ShepherdSwapPicker'
 import { TradePanel } from '@/lib/catan/TradePanel'
-import { monopolyCap, type GameState } from '@/lib/catan/types'
+import { effectiveMonopolyCap, type GameState } from '@/lib/catan/types'
 import { Button } from '@/lib/modules/Button'
 import type { Game, GameEvent } from '@/lib/stores/useGamesStore'
 import type { Profile } from '@/lib/stores/useProfileStore'
@@ -337,11 +337,10 @@ export function BottomArea() {
 									gameState,
 									meIdx
 								)}
-								monopolyPerPlayerCap={
-									gameState.config.limitMonopoly
-										? monopolyCap(gameState.players.length)
-										: null
-								}
+								monopolyPerPlayerCap={effectiveMonopolyCap(
+									gameState.config.limitMonopoly,
+									gameState.players.length
+								)}
 								onPlay={onPlayDevCard}
 							/>
 						)}

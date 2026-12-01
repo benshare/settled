@@ -1,5 +1,7 @@
-// Resource picker for the Year of Plenty dev card. Two resources, duplicates
-// allowed.
+// Resource picker for Year of Plenty (and the veteran's knight-tap, which also
+// grants two resources). A compact popover of five resource circles — tap to
+// take up to two, duplicates allowed, then Confirm — matching the minimal style
+// the specialist's declare banner uses.
 
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -7,14 +9,6 @@ import { Modal } from '../modules/Modal'
 import { colors, font, radius, spacing } from '../theme'
 import { RESOURCES, type Resource } from './board'
 import { resourceColor } from './palette'
-
-const RESOURCE_LABELS: Record<Resource, string> = {
-	wood: 'Wood',
-	wheat: 'Wheat',
-	sheep: 'Sheep',
-	brick: 'Brick',
-	ore: 'Ore',
-}
 
 export function YearOfPlentyPicker({
 	onCancel,
@@ -26,12 +20,7 @@ export function YearOfPlentyPicker({
 	const [picks, setPicks] = useState<Resource[]>([])
 
 	function onTap(r: Resource) {
-		if (picks.length >= 2) return
-		setPicks((prev) => [...prev, r])
-	}
-
-	function onClear() {
-		setPicks([])
+		setPicks((prev) => (prev.length >= 2 ? prev : [...prev, r]))
 	}
 
 	function onSubmit() {
@@ -39,34 +28,33 @@ export function YearOfPlentyPicker({
 		onConfirm(picks[0], picks[1])
 	}
 
+	const ready = picks.length === 2
+
 	return (
 		<Modal visible onDismiss={onCancel} contentStyle={styles.sheet}>
-			<Text style={styles.title}>Pick 2 resources</Text>
+			<Text style={styles.title}>Take 2 resources</Text>
 			<Text style={styles.subtitle}>
-				Take any 2 resource cards from the bank. Duplicates are fine —
-				tap a resource twice to take 2 of it.
+				Tap to take from the bank — tap one twice for a pair.
 			</Text>
-			<View style={styles.grid}>
+			<View style={styles.circleRow}>
 				{RESOURCES.map((r) => {
 					const count = picks.filter((p) => p === r).length
 					return (
 						<Pressable
 							key={r}
+							onPress={() => onTap(r)}
+							disabled={picks.length >= 2}
+							hitSlop={4}
 							style={({ pressed }) => [
-								styles.card,
+								styles.circle,
 								{ backgroundColor: resourceColor[r] },
 								pressed && styles.pressed,
 							]}
-							onPress={() => onTap(r)}
-							disabled={picks.length >= 2}
 						>
-							<Text style={styles.cardLabel}>
-								{RESOURCE_LABELS[r]}
-							</Text>
 							{count > 0 && (
 								<View style={styles.countBadge}>
 									<Text style={styles.countText}>
-										+{count}
+										{count}
 									</Text>
 								</View>
 							)}
@@ -74,26 +62,26 @@ export function YearOfPlentyPicker({
 					)
 				})}
 			</View>
-			<Text style={styles.progress}>{picks.length} / 2 selected</Text>
 			<View style={styles.actions}>
 				<Pressable
+					onPress={() => setPicks([])}
+					disabled={picks.length === 0}
 					style={({ pressed }) => [
 						styles.secondaryBtn,
+						picks.length === 0 && styles.disabled,
 						pressed && styles.pressed,
 					]}
-					onPress={onClear}
-					disabled={picks.length === 0}
 				>
 					<Text style={styles.secondaryText}>Clear</Text>
 				</Pressable>
 				<Pressable
+					onPress={onSubmit}
+					disabled={!ready}
 					style={({ pressed }) => [
 						styles.primaryBtn,
-						picks.length !== 2 && styles.primaryBtnDisabled,
-						pressed && picks.length === 2 && styles.pressed,
+						!ready && styles.disabled,
+						pressed && ready && styles.pressed,
 					]}
-					onPress={onSubmit}
-					disabled={picks.length !== 2}
 				>
 					<Text style={styles.primaryText}>Confirm</Text>
 				</Pressable>
@@ -114,14 +102,14 @@ export function YearOfPlentyPicker({
 const styles = StyleSheet.create({
 	sheet: {
 		width: '100%',
-		maxWidth: 420,
+		maxWidth: 340,
 		backgroundColor: colors.card,
 		borderRadius: radius.md,
 		padding: spacing.lg,
-		gap: spacing.md,
+		gap: spacing.sm,
 	},
 	title: {
-		fontSize: font.lg,
+		fontSize: font.md,
 		fontWeight: '700',
 		color: colors.text,
 	},
@@ -129,45 +117,36 @@ const styles = StyleSheet.create({
 		fontSize: font.sm,
 		color: colors.textSecondary,
 	},
-	grid: {
+	circleRow: {
 		flexDirection: 'row',
-		flexWrap: 'wrap',
 		gap: spacing.sm,
 		justifyContent: 'center',
+		paddingVertical: spacing.xs,
 	},
-	card: {
-		width: 84,
-		height: 96,
-		borderRadius: radius.sm,
+	circle: {
+		width: 36,
+		height: 36,
+		borderRadius: radius.full,
 		borderWidth: 1,
 		borderColor: '#2B2B2B',
 		alignItems: 'center',
-		justifyContent: 'flex-end',
-		padding: spacing.sm,
-	},
-	cardLabel: {
-		fontSize: font.sm,
-		fontWeight: '700',
-		color: '#1A1A1A',
+		justifyContent: 'center',
 	},
 	countBadge: {
 		position: 'absolute',
 		top: -6,
 		right: -6,
-		paddingHorizontal: 6,
-		paddingVertical: 2,
+		minWidth: 18,
+		paddingHorizontal: 5,
+		paddingVertical: 1,
 		borderRadius: radius.full,
 		backgroundColor: colors.brand,
+		alignItems: 'center',
 	},
 	countText: {
 		color: colors.white,
 		fontWeight: '700',
 		fontSize: font.xs,
-	},
-	progress: {
-		textAlign: 'center',
-		fontSize: font.sm,
-		color: colors.textMuted,
 	},
 	actions: {
 		flexDirection: 'row',
@@ -180,13 +159,10 @@ const styles = StyleSheet.create({
 		paddingVertical: spacing.sm,
 		alignItems: 'center',
 	},
-	primaryBtnDisabled: {
-		opacity: 0.4,
-	},
 	primaryText: {
 		color: colors.white,
 		fontWeight: '700',
-		fontSize: font.md,
+		fontSize: font.base,
 	},
 	secondaryBtn: {
 		flex: 1,
@@ -199,14 +175,17 @@ const styles = StyleSheet.create({
 	secondaryText: {
 		color: colors.text,
 		fontWeight: '600',
-		fontSize: font.md,
+		fontSize: font.base,
+	},
+	disabled: {
+		opacity: 0.4,
 	},
 	pressed: {
-		opacity: 0.8,
+		opacity: 0.7,
 	},
 	cancelBtn: {
 		alignItems: 'center',
-		paddingVertical: spacing.sm,
+		paddingVertical: spacing.xs,
 	},
 	cancelText: {
 		fontSize: font.base,

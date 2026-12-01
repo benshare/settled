@@ -44,9 +44,10 @@ ambiguous we leave them as-is (no retroactive rewrite this batch).
   co-located pieces are fully yours (produce, score, extend your longest road,
   grant ports). Opponents' settlements still break your longest-road count.
   City upgrading is unrestricted.
-- `mad_scientist` — If you start your turn — checked **after your roll
-  resolves** — holding **three or more of each** of the five resources, you
-  win immediately. No discard exemption (the 7 is the challenge).
+- `mad_scientist` — If you start your turn — checked **before you roll** (in
+  `handleRoll`, so the roll's own production never counts) — holding **three or
+  more of each** of the five resources, you win immediately. No discard
+  exemption (holding that hand through the table's 7s is the challenge).
 - `slot_jockey` — Each time a **7 is rolled** (anyone's roll), your counter
   goes up by 1. When it reaches **3**, the moment the 7 has fully resolved you
   **build one item of your choice for free** (road, settlement, city, or a dev
@@ -68,8 +69,8 @@ ambiguous we leave them as-is (no retroactive rewrite this batch).
    monk's turn end **through their next roll**, then the keep-⌈half⌉ pick
    resolves before `main`.
 5. **Mad scientist** — checked at the mad scientist's **own** turn start,
-   **after** the roll adds production; **no** 7-discard exemption;
-   three-or-more of each (a count ≥3, not exactly 3).
+   **before** the roll (in `handleRoll`, so the roll's production never counts);
+   **no** 7-discard exemption; three-or-more of each (a count ≥3, not exactly 3).
 6. **Slot jockey** — **any** 7 at the table increments; free item includes a
    **dev card**; the free build fires **as soon as the 7 resolves**, even when
    the 7 fell on another player's turn; counter resets at 3.
@@ -207,7 +208,8 @@ ResourceHand; keep: number }`
 - `MAD_SCIENTIST_EACH = 3`.
 - `madScientistWins(p): boolean` — `p.bonus === 'mad_scientist' &&
 RESOURCES.every(r => p.resources[r] >= MAD_SCIENTIST_EACH)`. Evaluated for the
-  active roller when their own roll resolves to `main`.
+  acting seat in `handleRoll` BEFORE the roll; the win ends the game and the
+  roll never happens.
 
 ### slot_jockey
 
@@ -309,11 +311,12 @@ player: meIdx, building: 'settlement', placedTurn: round }`, charge normal
 
 ### mad_scientist
 
-- At every roll→`main` exit, for the active roller only: if
-  `madScientistWins(player)`, set phase `game_over`, `winner = rollerIdx`,
+- In `handleRoll`, for the acting seat, BEFORE rolling: if
+  `madScientistWins(player)`, set phase `game_over`, `winner = seatIdx`,
   `status` complete; log `game_complete` (reuse the normal win path /
-  `findWinner` bypass, like the forfeit survivor). Checked **after** production
-  is applied, so the roll that completes the set wins on the spot.
+  `findWinner` bypass, like the forfeit survivor). Checked **before** the roll,
+  so the roll's own production never counts and the roll never happens — you
+  must already hold the set at turn start.
 - Nothing is stored on `PlayerState`; purely derived from `resources`.
 - No discard exemption — `shepherdEffectiveHandSize` / `requiredDiscards` are
   unchanged; the mad scientist discards on a 7 like anyone else.

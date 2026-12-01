@@ -1159,9 +1159,10 @@ export function isValidMonkKeep(
 
 // --- Mad Scientist ----------------------------------------------------------
 //
-// Win the instant you start a turn — checked AFTER your roll resolves — holding
-// three or more of each of the five resources. No 7-discard exemption: the
-// discard limit is the whole challenge.
+// Win the instant you start a turn — checked BEFORE you roll (in `handleRoll`,
+// not after production) — holding three or more of each of the five resources.
+// No 7-discard exemption: holding that hand through the table's 7s until your
+// own turn comes round is the whole challenge.
 export const MAD_SCIENTIST_EACH = 3
 
 export function madScientistWins(p: PlayerState | undefined): boolean {

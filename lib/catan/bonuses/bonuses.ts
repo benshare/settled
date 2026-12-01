@@ -296,10 +296,8 @@ export const BONUS_POOL: readonly Bonus[] = [
 		id: 'mad_scientist',
 		title: 'Mad Scientist',
 		description:
-			'If you start your turn — just after rolling — holding three or more of every resource, you win the game.',
-		clarifications: [
-			'The 7-card discard still applies; surviving it is the whole challenge.',
-		],
+			'If you start your turn — before you roll — holding three or more of every resource, you win the game.',
+		clarifications: [],
 		icon: 'flask-outline',
 		set: '4',
 	},
@@ -319,11 +317,8 @@ export const BONUS_POOL: readonly Bonus[] = [
 		id: 'high_priest',
 		title: 'High Priest',
 		description:
-			'While you control no city, discard ten cards to turn one of your settlements into an Obelisk: it collects like a city and is worth five points.',
-		clarifications: [
-			'You can still build cities afterward.',
-			'One Obelisk per game.',
-		],
+			'Once per game, while you control no city, discard ten cards to turn one of your settlements into an Obelisk: it collects like a city and is worth five points.',
+		clarifications: [],
 		icon: 'prism-outline',
 		set: '4',
 	},

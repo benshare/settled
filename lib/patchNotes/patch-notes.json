@@ -137,5 +137,14 @@
 			"Scout: when only one combination of cards can pay for a dev card, it's bought right away without the payment picker.",
 			"Forger: you now automatically copy whoever gained the most from your token's hex, and the copied cards arrive at the start of your next turn."
 		]
+	},
+	{
+		"id": "2026-12-01.2",
+		"notes": [
+			"Mad Scientist now wins at the very start of your turn, before you roll — the roll's own resources no longer count toward it.",
+			"Playing Monopoly no longer has an extra confirm step, and its resource picker is now compact.",
+			"In a two-player game, Monopoly always takes every matching card from your opponent, even with the Monopoly limit turned on.",
+			"Year of Plenty and the Veteran's knight tap now use the same compact resource picker."
+		]
 	}
 ]

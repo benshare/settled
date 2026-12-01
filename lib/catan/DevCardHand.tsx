@@ -107,33 +107,20 @@ export function DevCardHand({
 		? reasonUnplayable(groups.find((g) => g.id === openGroup)!)
 		: null
 
-	// Knight and Road Building are undoable and their effect is on the board, so
-	// a playable tile skips the sheet and goes straight to placement (the robber
-	// for a knight, free roads for Road Building). Unplayable tiles still open
-	// the sheet to explain why.
+	// A playable tile acts immediately — no description/confirm sheet. Knight and
+	// Road Building go straight to board placement (the robber, free roads);
+	// Monopoly and Year of Plenty open their resource picker. The sheet now only
+	// ever explains why an unplayable (or VP) tile can't be played.
 	function onTilePress(group: Group) {
-		if (
-			(group.id === 'knight' || group.id === 'road_building') &&
-			reasonUnplayable(group) === null
-		) {
-			onPlay({ id: group.id })
+		if (reasonUnplayable(group) !== null) {
+			setOpenGroup(group.id)
 			return
 		}
-		setOpenGroup(group.id)
-	}
-
-	function onPlayPress() {
-		if (!openGroup) return
-		if (openGroup === 'monopoly') {
-			setPickerFor('monopoly')
+		if (group.id === 'monopoly' || group.id === 'year_of_plenty') {
+			setPickerFor(group.id)
 			return
 		}
-		if (openGroup === 'year_of_plenty') {
-			setPickerFor('year_of_plenty')
-			return
-		}
-		onPlay({ id: openGroup as 'knight' | 'road_building' })
-		setOpenGroup(null)
+		onPlay({ id: group.id as 'knight' | 'road_building' })
 	}
 
 	return (
@@ -189,18 +176,8 @@ export function DevCardHand({
 						<Text style={styles.sheetDescription}>
 							{openCard.description}
 						</Text>
-						{openReason ? (
+						{openReason && (
 							<Text style={styles.sheetHint}>{openReason}</Text>
-						) : (
-							<Pressable
-								style={({ pressed }) => [
-									styles.playBtn,
-									pressed && styles.pressed,
-								]}
-								onPress={onPlayPress}
-							>
-								<Text style={styles.playBtnText}>Play</Text>
-							</Pressable>
 						)}
 					</>
 				)}
@@ -299,16 +276,5 @@ const styles = StyleSheet.create({
 		fontSize: font.sm,
 		color: colors.textMuted,
 		fontStyle: 'italic',
-	},
-	playBtn: {
-		backgroundColor: colors.brand,
-		borderRadius: radius.sm,
-		paddingVertical: spacing.sm,
-		alignItems: 'center',
-	},
-	playBtnText: {
-		color: colors.white,
-		fontWeight: '700',
-		fontSize: font.md,
 	},
 })

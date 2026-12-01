@@ -117,6 +117,7 @@ import { distributeResources } from '../lib/catan/roll'
 import { requiredDiscards } from '../lib/catan/robber'
 import {
 	GAME_SIZES,
+	effectiveMonopolyCap,
 	gameSizeFor,
 	handChosenCurse,
 	handCurses,
@@ -545,6 +546,19 @@ function testAristocratGrantGate() {
 		grantsStartingResourcesOnRound('aristocrat', 2),
 		'aristocrat round 2 still grants'
 	)
+}
+
+// --- Monopoly cap ----------------------------------------------------------
+
+function testMonopolyCap() {
+	// Limit off → always uncapped.
+	equal(effectiveMonopolyCap(false, 4), null, 'limit off: uncapped')
+	equal(effectiveMonopolyCap(false, 2), null, 'limit off, 2p: uncapped')
+	// Limit on → a 2-player table is still uncapped (one opponent).
+	equal(effectiveMonopolyCap(true, 2), null, 'limit on, 2p: uncapped')
+	// Limit on at a larger table → the per-player ceiling applies.
+	equal(effectiveMonopolyCap(true, 4), 3, 'limit on, 4p: 3')
+	equal(effectiveMonopolyCap(true, 5), 2, 'limit on, 5p: 2')
 }
 
 // --- findWinner sanity -----------------------------------------------------
@@ -2198,6 +2212,7 @@ function main() {
 		['nomad d5 mapping', testNomadResourceMapping],
 		['aristocrat placement gate', testAristocratGrantGate],
 		['findWinner + thrill_seeker', testFindWinnerThrillSeeker],
+		['monopoly cap by size', testMonopolyCap],
 		['set2: populist', testPopulist],
 		['set2: shepherd', testShepherdHandSize],
 		['set2: shepherd payout', testShepherdPayout],

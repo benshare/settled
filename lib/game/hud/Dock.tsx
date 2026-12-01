@@ -34,7 +34,7 @@ import {
 	shepherdPendingLabel,
 } from '@/lib/catan/ShepherdSwapPicker'
 import { TradePanel } from '@/lib/catan/TradePanel'
-import { monopolyCap } from '@/lib/catan/types'
+import { effectiveMonopolyCap } from '@/lib/catan/types'
 import { UndoButton } from '@/lib/game/gameScreenShared'
 import {
 	useGameScreen,
@@ -204,11 +204,10 @@ export function Dock({
 									gameState,
 									meIdx
 								)}
-								monopolyPerPlayerCap={
-									gameState.config.limitMonopoly
-										? monopolyCap(gameState.players.length)
-										: null
-								}
+								monopolyPerPlayerCap={effectiveMonopolyCap(
+									gameState.config.limitMonopoly,
+									gameState.players.length
+								)}
 								onPlay={onPlayDevCard}
 							/>
 						)}

@@ -39,7 +39,7 @@ export function KnightTapBar({
 					size={18}
 					color={enabled ? colors.text : colors.textMuted}
 				/>
-				<Text style={styles.label}>Tap knight → 2 resources</Text>
+				<Text style={styles.label}>Veteran</Text>
 				<View style={styles.badge}>
 					<Text style={styles.badgeText}>{untappedKnights}</Text>
 				</View>

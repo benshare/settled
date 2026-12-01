@@ -1751,6 +1751,17 @@ function monopolyCap(playerCount: number): number {
 	return playerCount > 4 ? 2 : 3
 }
 
+// Mirror of effectiveMonopolyCap in lib/catan/types.ts. null = uncapped, which
+// also covers a 2-player table whatever the toggle says.
+function effectiveMonopolyCap(
+	limitMonopoly: boolean,
+	playerCount: number
+): number | null {
+	if (!limitMonopoly) return null
+	if (playerCount <= 2) return null
+	return monopolyCap(playerCount)
+}
+
 type ResumePhase =
 	| { kind: 'roll' }
 	| { kind: 'main'; roll: DiceRoll; trade: TradeOffer | null }
@@ -5870,39 +5881,6 @@ async function applyRollOutcome(
 		stateAfter = { ...stateAfter, players: nextPlayers }
 	}
 
-	// Mad scientist: starting your turn — just after your own roll — holding
-	// three or more of every resource wins on the spot. Only the non-7 path can
-	// trigger it: a 7 adds no production, so it can never newly complete the set.
-	if (
-		options.distributeOnlyTo === undefined &&
-		madScientistWins(nextPlayers[activeIdx])
-	) {
-		const at = new Date().toISOString()
-		const finalState: GameState = {
-			...stateAfter,
-			players: nextPlayers,
-			phase: { kind: 'game_over' },
-		}
-		const newEvents = events.slice((game.events ?? []).length)
-		const resp = await commitActionWrite(
-			admin,
-			game as unknown as GameRow,
-			{ phase: finalState.phase, players: nextPlayers },
-			[
-				...newEvents,
-				{
-					kind: 'game_complete',
-					winner: activeIdx,
-					at,
-					vpCards: vpCardCountsByPlayer(finalState),
-				},
-			],
-			activeIdx,
-			finalState
-		)
-		return resp ?? json({ ok: true, dice, total })
-	}
-
 	// Investor: the roller collects 1 resource per investment token with the
 	// roll rather than at the top of the turn, so the payout lands after the
 	// 7-chain's discard check (which returns above) can ever see it.
@@ -6167,6 +6145,31 @@ async function handleRoll(
 	// disables Roll for the same reason, so this only catches a forged body.
 	if (mustMoveForgerToken(state.players[meIdx]))
 		return err(400, 'move your forger token first')
+
+	// Mad scientist: the win is checked at the START of the turn, BEFORE the
+	// roll — holding three or more of every resource ends the game on the spot,
+	// so the roll (and its production) never happens. Keeping that hand alive
+	// through the table's 7s until your turn comes round is the whole challenge.
+	if (madScientistWins(state.players[meIdx])) {
+		const at = new Date().toISOString()
+		const finalState: GameState = { ...state, phase: { kind: 'game_over' } }
+		const resp = await commitActionWrite(
+			admin,
+			game as unknown as GameRow,
+			{ phase: finalState.phase },
+			[
+				{
+					kind: 'game_complete',
+					winner: meIdx,
+					at,
+					vpCards: vpCardCountsByPlayer(finalState),
+				},
+			],
+			meIdx,
+			finalState
+		)
+		return resp ?? json({ ok: true })
+	}
 
 	// Admin testing: a seat flagged `dev: true` (set by hand in the row) may
 	// name its own total. Silently ignored for anyone else, so a forged body
@@ -11693,10 +11696,12 @@ async function handlePlayDevCard(
 	const resource = payload ? parseResource(payload.resource) : null
 	if (!resource) return err(400, 'invalid monopoly payload')
 	// `limitMonopoly` caps what any single opponent loses; the total haul
-	// across the table stays uncapped.
-	const perPlayerCap = state.config.limitMonopoly
-		? monopolyCap(started.players.length)
-		: Infinity
+	// across the table stays uncapped. A 2-player table is always uncapped.
+	const perPlayerCap =
+		effectiveMonopolyCap(
+			state.config.limitMonopoly,
+			started.players.length
+		) ?? Infinity
 	let stolen = 0
 	let nextPlayers = started.players.map((p, i) => {
 		if (i === meIdx) return p
