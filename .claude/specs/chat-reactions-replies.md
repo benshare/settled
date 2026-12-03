@@ -28,7 +28,7 @@ Long-pressing a chat bubble opens a small menu with two options, **React** and
 
 ## Data
 
-Migration `20261203140000_chat_reactions_replies.sql`:
+Migration `20261203150000_chat_reactions_replies.sql`:
 
 - `game_messages.reply_to uuid null` → `game_messages(id) on delete set null`.
 - `game_messages.reactions jsonb not null default '[]'`: `[{ e, u }]` pairs in
