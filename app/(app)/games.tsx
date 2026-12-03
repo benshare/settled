@@ -1,11 +1,13 @@
 import { useAuth } from '@/lib/auth'
 import { Avatar } from '@/lib/modules/Avatar'
+import { useChatUnreadStore } from '@/lib/stores/useChatUnreadStore'
 import { useGameStatesStore } from '@/lib/stores/useGameStatesStore'
 import {
 	describePendingRequest,
 	isFinished,
 	isMyTurn,
 	needsMyResponse,
+	tradeAwaitsMe,
 	useGamesStore,
 	type Game,
 	type GameRequest,
@@ -27,6 +29,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 const TURN_BADGE_SIZE = 10
+const INDICATOR_ICON_SIZE = 16
 
 export default function GamesScreen() {
 	const { user } = useAuth()
@@ -311,6 +314,8 @@ function GameRow({
 
 	const state = useGameStatesStore((s) => s.byId[game.id])
 	const myTurn = isMyTurn(game, meId, state)
+	const tradeForMe = tradeAwaitsMe(game, meId, state)
+	const unreadChat = useChatUnreadStore((s) => !!s.unread[game.id])
 	const finished = isFinished(game.status)
 
 	return (
@@ -330,7 +335,25 @@ function GameRow({
 			{finished ? (
 				<FinishedTag game={game} />
 			) : (
-				myTurn && <View style={styles.turnBadge} />
+				<View style={styles.indicators}>
+					{unreadChat && (
+						<Ionicons
+							name="chatbubble"
+							size={INDICATOR_ICON_SIZE}
+							color={colors.accent}
+							accessibilityLabel="Unread chat"
+						/>
+					)}
+					{tradeForMe && (
+						<Ionicons
+							name="swap-horizontal"
+							size={INDICATOR_ICON_SIZE}
+							color={colors.accent}
+							accessibilityLabel="Trade offer for you"
+						/>
+					)}
+					{myTurn && <View style={styles.turnBadge} />}
+				</View>
 			)}
 			<Ionicons
 				name="chevron-forward"
@@ -519,6 +542,11 @@ function makeStyles(colors: ColorScheme) {
 			flex: 1,
 			fontSize: font.md,
 			color: colors.text,
+		},
+		indicators: {
+			flexDirection: 'row',
+			alignItems: 'center',
+			gap: spacing.xs,
 		},
 		turnBadge: {
 			width: TURN_BADGE_SIZE,

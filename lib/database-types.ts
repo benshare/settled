@@ -648,6 +648,10 @@ export type Database = {
         Args: { p_game_id: string; p_token: string }
         Returns: undefined
       }
+      unread_chat_games: {
+        Args: never
+        Returns: string[]
+      }
     }
     Enums: {
       friend_request_status: "pending" | "accepted" | "rejected"

@@ -23,6 +23,10 @@ It holds the `game_states` row for every game the viewer is seated at, so that (
 - **A resync reads `updated_at` before it reads rows.** Board rows are large and most foregrounds find nothing new, so a stamp query decides what to pull. A game that was never loaded skips the stamp pass — it would only add a round trip in front of a fetch we already need. **This depends on a DB trigger, not on any writer:** nothing in `game-service` names the column, so `game_states_set_updated_at` (20260825120000) is the only thing that moves it. Drop that trigger and the stamp pass silently stops finding anything — every game reads as unchanged forever, and a client that already holds a board can only correct it through realtime, which does not replay what it missed while backgrounded. It shipped that way once.
 - **Games not in `activeGames` come in through `watch`/`unwatch`** (refcounted, called by `GameProvider`) — a spectated or finished game, plus the freshness check when opening any game.
 
+### `useChatUnreadStore` is the Games list's unread-chat flag
+
+Which active games hold chat from someone else past the viewer's read cursor, from the `unread_chat_games()` RPC (security invoker, so RLS is the access rule) rather than a thread fetch per game. It follows `activeGames` like `useGameStatesStore` and listens for `game_messages` inserts on those ids. **`game_chat_reads` is not in the realtime publication**, so the store can't hear a read: `chatContext.markRead` clears the flag locally, and the server's answer is re-read on every load and foreground. The list's other new indicator, the trade icon, needs no store — `tradeAwaitsMe` reads the offer off the board `useGameStatesStore` already holds.
+
 ### `useLocalDraftStore` is device state, not server state
 
 The local action queue and the placement draft, per game, written through to `authStorage` (SecureStore / localStorage) under a user-scoped key. It is registered for auto-load only to learn the user id and to clear on sign out — `loadForUser` loads nothing, and each game is read back lazily when its screen attaches (`hydrate`), which waits for the user id — a cold-start deep link mounts the game screen before the registry runs. An action taken before the read returns wins over the disk. Empty drafts delete their key. See `.claude/specs/queue-flush-and-persist.md`.
@@ -70,7 +74,7 @@ With the spectator RLS policies in place (see `.claude/specs/spectating.md`), `s
 
 ## Username rules live in `lib/username.ts`
 
-Length/format (`^[A-Za-z0-9_]{3,20}$`) plus a reserved-word blocklist (pronouns, resources, `robber`, `player`, game keywords), matched exactly + case-insensitively. `updateUsername` and both auth screens (`set-username.tsx`, `account.tsx`) call `bannedUsernameError`. **Existing holders of a reserved name are grandfathered** — the client skips the check when the name is unchanged, and the server's `profiles_reject_banned_username` trigger fires only on insert or a username *change* (a `CHECK` constraint would block every other update to the row). The blocklist is mirrored client↔SQL; `dev/check-banned-usernames.ts` asserts they match. See `.claude/specs/banned-usernames.md`.
+Length/format (`^[A-Za-z0-9_]{3,20}$`) plus a reserved-word blocklist (pronouns, resources, `robber`, `player`, game keywords), matched exactly + case-insensitively. `updateUsername` and both auth screens (`set-username.tsx`, `account.tsx`) call `bannedUsernameError`. **Existing holders of a reserved name are grandfathered** — the client skips the check when the name is unchanged, and the server's `profiles_reject_banned_username` trigger fires only on insert or a username _change_ (a `CHECK` constraint would block every other update to the row). The blocklist is mirrored client↔SQL; `dev/check-banned-usernames.ts` asserts they match. See `.claude/specs/banned-usernames.md`.
 
 ## A deleted account is a dangling id, answered with a placeholder
 

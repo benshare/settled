@@ -4,6 +4,7 @@ export type AutoLoadedStore = {
 	clear: () => void
 }
 
+import { chatUnreadStoreRegistration } from './useChatUnreadStore'
 import { friendsStoreRegistration } from './useFriendsStore'
 import { gameStatesStoreRegistration } from './useGameStatesStore'
 import { gamesStoreRegistration } from './useGamesStore'
@@ -23,6 +24,8 @@ export const autoLoadedStores: AutoLoadedStore[] = [
 	gameStatesStoreRegistration,
 	statsStoreRegistration,
 	localDraftStoreRegistration,
+	// Follows `activeGames` the same way `gameStatesStoreRegistration` does.
+	chatUnreadStoreRegistration,
 ]
 
 export async function loadAllUserStores(userId: string): Promise<void> {

@@ -6,6 +6,7 @@ import type { BankRate } from '../catan/ports'
 import type { BonusId, CurseId } from '../catan/bonuses'
 import type { DevCardId } from '../catan/devCards'
 import { pendingUserIds } from '../catan/timeout'
+import { acceptedByOf, isOfferAddressedTo, rejectedByOf } from '../catan/trade'
 import type {
 	DiceRoll,
 	GameConfig,
@@ -1500,6 +1501,27 @@ export function isMyTurn(
 		state?.phase,
 		state?.currentTurn ?? null
 	).includes(meId)
+}
+
+/**
+ * Whether the open trade offer is addressed to `meId` and still unanswered by
+ * them — the Games list's trade icon. Answering (accept in confirm mode, or
+ * reject) clears it, since nothing is then waiting on the viewer.
+ */
+export function tradeAwaitsMe(
+	game: Game,
+	meId: string | undefined,
+	state: Pick<GameState, 'phase'> | undefined
+): boolean {
+	if (!meId || state?.phase.kind !== 'main' || !state.phase.trade)
+		return false
+	const offer = state.phase.trade
+	const meIdx = game.player_order.indexOf(meId)
+	if (meIdx < 0 || !isOfferAddressedTo(offer, meIdx)) return false
+	return (
+		!rejectedByOf(offer).includes(meIdx) &&
+		!acceptedByOf(offer).includes(meIdx)
+	)
 }
 
 /**

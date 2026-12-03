@@ -9,6 +9,7 @@
 
 import { useAppForeground } from '@/lib/appState'
 import { uniqueTopic } from '@/lib/realtime'
+import { useChatUnreadStore } from '@/lib/stores/useChatUnreadStore'
 import { useGamesStore } from '@/lib/stores/useGamesStore'
 import { supabase } from '@/lib/supabase'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -224,6 +225,8 @@ export function ChatProvider({
 		if (!gameId || !meId) return
 		const now = new Date().toISOString()
 		setLastReadAt(now)
+		// The Games list's icon can't hear this write (no realtime on reads).
+		useChatUnreadStore.getState().markRead(gameId)
 		// Best-effort: a dropped heartbeat costs at most one redundant push.
 		await supabase
 			.from('game_chat_reads')
