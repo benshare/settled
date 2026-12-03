@@ -10,6 +10,7 @@ import { investorTokenCount } from '@/lib/catan/bonus'
 import { BuildTradeBar } from '@/lib/catan/BuildTradeBar'
 import { InvestPicker } from '@/lib/catan/InvestPicker'
 import { PlayerDetailOverlay } from '@/lib/catan/PlayerDetailOverlay'
+import { placementPairsExpected } from '@/lib/catan/placement'
 import { seatColor } from '@/lib/catan/palette'
 import { PlayerStrip } from '@/lib/catan/PlayerStrip'
 import { formatRemaining } from '@/lib/catan/timeout'
@@ -50,7 +51,6 @@ export function TopArea() {
 		inGameOver,
 		isMyPlacementTurn,
 		placementStage,
-		placementPairs,
 		canReorderPlacements,
 		buildTool,
 		buildEnabled,
@@ -131,7 +131,6 @@ export function TopArea() {
 					meIdx={meIdx}
 					isMyTurn={isMyPlacementTurn}
 					stage={placementStage}
-					pairs={placementPairs}
 					canReorderPlacements={canReorderPlacements}
 					profilesById={profilesById}
 				/>
@@ -351,7 +350,6 @@ function PlacementHeader({
 	meIdx,
 	isMyTurn,
 	stage,
-	pairs,
 	canReorderPlacements,
 	profilesById,
 }: {
@@ -360,7 +358,6 @@ function PlacementHeader({
 	meIdx: number
 	isMyTurn: boolean
 	stage: PlacementStage
-	pairs: 1 | 2
 	// Whether the back-to-back seat has both pairs drafted and can swap which
 	// settlement counts as placed second.
 	canReorderPlacements: boolean
@@ -374,8 +371,13 @@ function PlacementHeader({
 			? 'You'
 			: (profilesById[currentId]?.username ?? 'Player')
 
+	// The acting seat's count — `placementPairs` on the context is the viewer's.
 	const waitingFor =
-		pairs === 2
+		placementPairsExpected(
+			gameState.phase.round,
+			currentIdx,
+			game.player_order.length
+		) === 2
 			? 'place both their settlements and roads'
 			: 'place a settlement and road'
 	const message = !isMyTurn

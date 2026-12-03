@@ -225,5 +225,11 @@
 		"notes": [
 			"Long-press and drag your active games to reorder them. New games start at the top."
 		]
+	},
+	{
+		"id": "2026-12-03.14",
+		"notes": [
+			"During setup, the waiting message no longer says another player is placing both settlements when they're only placing one."
+		]
 	}
 ]
