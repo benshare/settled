@@ -4,14 +4,18 @@ export type NotificationPrefs = {
 	trade: boolean
 	friendRequest: boolean
 	chatMessage: boolean
+	chatReaction: boolean
 }
 
+// Every key defaults on, matching `_notify`, which only skips a gate explicitly
+// set to false.
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
 	gameInvite: true,
 	yourTurn: true,
 	trade: true,
 	friendRequest: true,
 	chatMessage: true,
+	chatReaction: true,
 }
 
 // Narrow the JSONB blob to NotificationPrefs. Silently falls back on shape
@@ -19,26 +23,10 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
 export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
 	if (!raw || typeof raw !== 'object') return DEFAULT_NOTIFICATION_PREFS
 	const src = raw as Record<string, unknown>
-	return {
-		gameInvite:
-			typeof src.gameInvite === 'boolean'
-				? src.gameInvite
-				: DEFAULT_NOTIFICATION_PREFS.gameInvite,
-		yourTurn:
-			typeof src.yourTurn === 'boolean'
-				? src.yourTurn
-				: DEFAULT_NOTIFICATION_PREFS.yourTurn,
-		trade:
-			typeof src.trade === 'boolean'
-				? src.trade
-				: DEFAULT_NOTIFICATION_PREFS.trade,
-		friendRequest:
-			typeof src.friendRequest === 'boolean'
-				? src.friendRequest
-				: DEFAULT_NOTIFICATION_PREFS.friendRequest,
-		chatMessage:
-			typeof src.chatMessage === 'boolean'
-				? src.chatMessage
-				: DEFAULT_NOTIFICATION_PREFS.chatMessage,
+	const out = { ...DEFAULT_NOTIFICATION_PREFS }
+	for (const key of Object.keys(out) as (keyof NotificationPrefs)[]) {
+		const v = src[key]
+		if (typeof v === 'boolean') out[key] = v
 	}
+	return out
 }

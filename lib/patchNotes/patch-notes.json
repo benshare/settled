@@ -231,5 +231,13 @@
 		"notes": [
 			"During setup, the waiting message no longer says another player is placing both settlements when they're only placing one."
 		]
+	},
+	{
+		"id": "2026-12-03.15",
+		"notes": [
+			"Notification settings are now grouped into Gameplay, Chats and Other.",
+			"You can now get a notification when someone reacts to your chat message (toggle under Chats).",
+			"The unread chat and trade offer icons in your games list are now smaller and gray, so your turn stands out."
+		]
 	}
 ]

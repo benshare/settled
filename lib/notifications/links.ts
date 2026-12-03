@@ -19,6 +19,7 @@ export type NotificationKind =
 	| 'friend_request'
 	| 'honk'
 	| 'chat_message'
+	| 'chat_reaction'
 	| 'game_forfeited'
 	| 'end_game_proposed'
 	| 'game_canceled'
@@ -69,6 +70,7 @@ export function resolveNotificationLink(data: unknown): Href | null {
 		// Land in the conversation, not merely on the board — the message is
 		// what the tap was about.
 		case 'chat_message':
+		case 'chat_reaction':
 			return d.game_id ? (`/game/${d.game_id}?chat=1` as Href) : '/games'
 		case 'friend_request':
 			return '/friends'

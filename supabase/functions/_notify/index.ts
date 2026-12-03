@@ -8,8 +8,14 @@ import { pendingUserIds, type PendingPhase } from '../_shared/phase.ts'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
 
+// Twin of the keys of `NotificationPrefs` in lib/notifications/prefs.ts.
 export type NotificationPrefKey =
-	'gameInvite' | 'yourTurn' | 'trade' | 'friendRequest' | 'chatMessage'
+	| 'gameInvite'
+	| 'yourTurn'
+	| 'trade'
+	| 'friendRequest'
+	| 'chatMessage'
+	| 'chatReaction'
 
 export type NotificationKind =
 	| 'game_invite'
@@ -24,6 +30,7 @@ export type NotificationKind =
 	| 'friend_request'
 	| 'honk'
 	| 'chat_message'
+	| 'chat_reaction'
 	// Forfeiting / ending. All four are ungated, like the honk: they are rare
 	// and consequential enough not to earn a preference toggle.
 	| 'game_forfeited'
@@ -325,6 +332,9 @@ function renderBody(t: NotifyTarget, sender: string | undefined): string {
 		// switch is exhaustive over NotificationKind.
 		case 'chat_message':
 			return 'Sent you a message.'
+		// Ditto: always sent with a bodyOverride naming the emoji and message.
+		case 'chat_reaction':
+			return 'Reacted to your message.'
 		case 'game_forfeited':
 			return `${sender ?? 'Someone'} forfeited the game.`
 		case 'end_game_proposed':

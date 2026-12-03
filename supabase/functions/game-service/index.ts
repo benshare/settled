@@ -7994,8 +7994,9 @@ async function handleSendMessage(
 const CHAT_REACTION_MAX_CHARS = 16
 const SINGLE_EMOJI = new RegExp('^\\p{RGI_Emoji}$', 'v')
 
-// No push: a reaction is a glance, not a message (the badge doesn't count it
-// either). The row's UPDATE reaches open panels over realtime.
+// Adding a reaction pushes the message's author (gated on `chatReaction`);
+// removing one never does. The unread badge doesn't count reactions. The row's
+// UPDATE reaches open panels over realtime.
 async function handleReactMessage(
 	admin: SupabaseClient,
 	me: string,
@@ -8016,12 +8017,17 @@ async function handleReactMessage(
 
 	const { data: msg, error: msgErr } = await admin
 		.from('game_messages')
-		.select('id')
+		.select('id, sender, body, reactions')
 		.eq('id', body.message_id)
 		.eq('game_id', loaded.game.id)
 		.maybeSingle()
 	if (msgErr) return err(500, msgErr.message)
 	if (!msg) return err(404, 'message not found')
+	// Read before the write so a re-send of an existing reaction (or a racing
+	// double tap) doesn't push twice.
+	const alreadyReacted = (
+		(msg.reactions ?? []) as { e: string; u: string }[]
+	).some((r) => r.e === emoji && r.u === me)
 
 	// One atomic UPDATE (see the migration), so concurrent reactors can't
 	// overwrite each other.
@@ -8033,7 +8039,64 @@ async function handleReactMessage(
 	})
 	if (error) return err(500, error.message)
 
+	// Spectators are never push targets (see notifyChat), so only a
+	// participant's message notifies.
+	const author = msg.sender as string
+	if (
+		body.on &&
+		!alreadyReacted &&
+		author !== me &&
+		loaded.game.participants.includes(author)
+	) {
+		EdgeRuntime.waitUntil(
+			notifyReaction(admin, loaded.game.id, author, me, emoji, msg.body)
+		)
+	}
+
 	return json({ ok: true, reactions })
+}
+
+async function notifyReaction(
+	admin: SupabaseClient,
+	gameId: string,
+	author: string,
+	reactor: string,
+	emoji: string,
+	text: string
+): Promise<void> {
+	if ((await usersReadingChat(admin, gameId)).has(author)) return
+	await sendNotifications(admin, [
+		{
+			userId: author,
+			kind: 'chat_reaction',
+			gate: 'chatReaction',
+			gameId,
+			senderProfileId: reactor,
+			titleFrom: 'sender',
+			bodyOverride: `Reacted ${emoji} to "${text}"`,
+		},
+	])
+}
+
+// Users whose read cursor says they are looking at the thread right now.
+async function usersReadingChat(
+	admin: SupabaseClient,
+	gameId: string
+): Promise<Set<string>> {
+	const { data: reads } = await admin
+		.from('game_chat_reads')
+		.select('user_id, last_read_at')
+		.eq('game_id', gameId)
+
+	const cutoff = Date.now() - CHAT_PRESENCE_MS
+	const reading = new Set<string>()
+	for (const row of (reads ?? []) as {
+		user_id: string
+		last_read_at: string
+	}[]) {
+		if (Date.parse(row.last_read_at) >= cutoff) reading.add(row.user_id)
+	}
+	return reading
 }
 
 // Everyone in the game except the sender and anyone whose read cursor says they
@@ -8051,19 +8114,7 @@ async function notifyChat(
 	sender: string,
 	text: string
 ): Promise<void> {
-	const { data: reads } = await admin
-		.from('game_chat_reads')
-		.select('user_id, last_read_at')
-		.eq('game_id', gameId)
-
-	const cutoff = Date.now() - CHAT_PRESENCE_MS
-	const reading = new Set<string>()
-	for (const row of (reads ?? []) as {
-		user_id: string
-		last_read_at: string
-	}[]) {
-		if (Date.parse(row.last_read_at) >= cutoff) reading.add(row.user_id)
-	}
+	const reading = await usersReadingChat(admin, gameId)
 
 	const targets = participants
 		.filter((id) => id !== sender && !reading.has(id))

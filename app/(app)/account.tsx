@@ -615,49 +615,51 @@ function NotificationsSettings() {
 			)}
 			{permError && <Text style={styles.errorText}>{permError}</Text>}
 
-			<NotifToggleRow
-				label="Game invites"
-				value={prefs.gameInvite}
-				onToggle={() => toggle('gameInvite')}
-				disabled={!granted || savingKey === 'gameInvite'}
-				dimmed={!granted}
-				styles={styles}
-			/>
-			<NotifToggleRow
-				label="Your turn / game updates"
-				value={prefs.yourTurn}
-				onToggle={() => toggle('yourTurn')}
-				disabled={!granted || savingKey === 'yourTurn'}
-				dimmed={!granted}
-				styles={styles}
-			/>
-			<NotifToggleRow
-				label="Trade offers"
-				value={prefs.trade}
-				onToggle={() => toggle('trade')}
-				disabled={!granted || savingKey === 'trade'}
-				dimmed={!granted}
-				styles={styles}
-			/>
-			<NotifToggleRow
-				label="Chat messages"
-				value={prefs.chatMessage}
-				onToggle={() => toggle('chatMessage')}
-				disabled={!granted || savingKey === 'chatMessage'}
-				dimmed={!granted}
-				styles={styles}
-			/>
-			<NotifToggleRow
-				label="Friend requests"
-				value={prefs.friendRequest}
-				onToggle={() => toggle('friendRequest')}
-				disabled={!granted || savingKey === 'friendRequest'}
-				dimmed={!granted}
-				styles={styles}
-			/>
+			{NOTIF_GROUPS.map((group) => (
+				<View key={group.label} style={styles.notifGroup}>
+					<Text style={styles.notifGroupLabel}>{group.label}</Text>
+					{group.toggles.map(({ key, label }) => (
+						<NotifToggleRow
+							key={key}
+							label={label}
+							value={prefs[key]}
+							onToggle={() => toggle(key)}
+							disabled={!granted || savingKey === key}
+							dimmed={!granted}
+							styles={styles}
+						/>
+					))}
+				</View>
+			))}
 		</View>
 	)
 }
+
+// Display grouping only; the stored prefs blob stays flat.
+const NOTIF_GROUPS: {
+	label: string
+	toggles: { key: keyof NotificationPrefs; label: string }[]
+}[] = [
+	{
+		label: 'Gameplay',
+		toggles: [
+			{ key: 'gameInvite', label: 'Game invites' },
+			{ key: 'yourTurn', label: 'Your turn / game updates' },
+			{ key: 'trade', label: 'Trade offers' },
+		],
+	},
+	{
+		label: 'Chats',
+		toggles: [
+			{ key: 'chatMessage', label: 'Chat messages' },
+			{ key: 'chatReaction', label: 'Reactions to your messages' },
+		],
+	},
+	{
+		label: 'Other',
+		toggles: [{ key: 'friendRequest', label: 'Friend requests' }],
+	},
+]
 
 function NotifToggleRow({
 	label,
@@ -906,6 +908,16 @@ function makeStyles(colors: ColorScheme) {
 		},
 		notifEnableBtn: {
 			minWidth: 120,
+		},
+		notifGroup: {
+			gap: spacing.sm,
+			marginTop: spacing.xs,
+		},
+		notifGroupLabel: {
+			fontSize: font.xs,
+			fontWeight: '600',
+			color: colors.textMuted,
+			paddingHorizontal: spacing.xs,
 		},
 		notifRowDimmed: {
 			opacity: 0.5,

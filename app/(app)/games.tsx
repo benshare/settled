@@ -35,7 +35,9 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import Sortable, { type SortableGridRenderItem } from 'react-native-sortables'
 
 const TURN_BADGE_SIZE = 10
-const INDICATOR_ICON_SIZE = 16
+// Chat/trade indicators are deliberately small and muted so the accent turn dot
+// stays the row's loudest signal.
+const INDICATOR_ICON_SIZE = 12
 
 export default function GamesScreen() {
 	const { user } = useAuth()
@@ -416,7 +418,7 @@ function GameRow({
 						<Ionicons
 							name="chatbubble"
 							size={INDICATOR_ICON_SIZE}
-							color={colors.accent}
+							color={colors.textMuted}
 							accessibilityLabel="Unread chat"
 						/>
 					)}
@@ -424,7 +426,7 @@ function GameRow({
 						<Ionicons
 							name="swap-horizontal"
 							size={INDICATOR_ICON_SIZE}
-							color={colors.accent}
+							color={colors.textMuted}
 							accessibilityLabel="Trade offer for you"
 						/>
 					)}

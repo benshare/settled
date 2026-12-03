@@ -15,8 +15,10 @@ Long-pressing a chat bubble opens a small menu with two options, **React** and
   (the picker rings those).
 - **Reactions display** as chips tucked under the bubble, one per emoji in the
   order first added, each with a count; the viewer's own are highlighted, and a
-  tap toggles theirs. A trailing smiley chip opens the picker. No push and no
-  unread count for a reaction.
+  tap toggles theirs. A trailing smiley chip opens the picker. No unread count
+  for a reaction. Adding one pushes the message's author (`chat_reaction`,
+  gated on the `chatReaction` pref, skipped if they're reading the thread or
+  already had that reaction from that user); removing one never does.
 - **Reply** pins a "Replying to <name>" bar above the composer (cancel ×) and
   focuses the input. The sent reply renders iMessage style: a faded, smaller copy
   of the original on _its_ sender's side, a rail hooking down into the reply's
