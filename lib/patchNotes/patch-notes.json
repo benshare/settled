@@ -245,5 +245,11 @@
 		"notes": [
 			"Sending a chat with an autocorrect suggestion showing no longer leaves a copy of the message in the input box."
 		]
+	},
+	{
+		"id": "2026-12-03.17",
+		"notes": [
+			"Accept and Reject on a trade offer now sit to the right of the trade, so the trade banner stays compact."
+		]
 	}
 ]

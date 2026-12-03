@@ -120,8 +120,10 @@ export function TradeBanner({
 	)
 }
 
-// One offer within the strip: the swap on top, its controls beneath. The cell
-// sizes to its content; the strip scrolls when the offers overflow.
+// One offer within the strip: the swap (plus any accepter/rejection lines), with
+// its controls to the right — the proposer's ×, or an addressee's Accept over
+// Reject, sized so the stack fits the banner's height. The cell sizes to its
+// content; the strip scrolls when the offers overflow.
 function TradeCell({
 	offer,
 	meIdx,
@@ -248,36 +250,36 @@ function TradeCell({
 						Rejected by {rejectedNames}
 					</Text>
 				)}
-
-				{amAddressed && (
-					<View style={styles.actions}>
-						<Button
-							variant="secondary"
-							size="small"
-							onPress={onReject}
-							disabled={submitting}
-							style={styles.rejectBtn}
-						>
-							{amWaiting ? 'Withdraw' : 'Reject'}
-						</Button>
-						{amWaiting ? (
-							<Text style={styles.waiting} numberOfLines={1}>
-								Waiting…
-							</Text>
-						) : (
-							<Button
-								size="small"
-								onPress={onAccept}
-								disabled={!canAccept}
-								loading={submitting}
-								style={styles.acceptBtn}
-							>
-								Accept
-							</Button>
-						)}
-					</View>
-				)}
 			</View>
+
+			{amAddressed && (
+				<View style={styles.actions}>
+					{amWaiting ? (
+						<Text style={styles.waiting} numberOfLines={1}>
+							Waiting…
+						</Text>
+					) : (
+						<Button
+							size="small"
+							onPress={onAccept}
+							disabled={!canAccept}
+							loading={submitting}
+							style={styles.actionBtn}
+						>
+							Accept
+						</Button>
+					)}
+					<Button
+						variant="secondary"
+						size="small"
+						onPress={onReject}
+						disabled={submitting}
+						style={styles.actionBtn}
+					>
+						{amWaiting ? 'Withdraw' : 'Reject'}
+					</Button>
+				</View>
+			)}
 
 			{amProposer && (
 				<Pressable
@@ -447,7 +449,7 @@ const styles = StyleSheet.create({
 		fontSize: font.sm,
 		fontWeight: '600',
 		color: colors.textSecondary,
-		paddingHorizontal: spacing.sm,
+		textAlign: 'center',
 	},
 	terminal: {
 		fontSize: font.sm,
@@ -467,17 +469,13 @@ const styles = StyleSheet.create({
 		borderColor: colors.border,
 	},
 	actions: {
-		flexDirection: 'row',
-		gap: spacing.xs,
-		alignItems: 'center',
+		gap: 4,
+		alignItems: 'stretch',
 	},
-	rejectBtn: {
+	actionBtn: {
+		minHeight: 28,
+		paddingVertical: 0,
 		paddingHorizontal: spacing.sm,
-		minHeight: 36,
-	},
-	acceptBtn: {
-		paddingHorizontal: spacing.md,
-		minHeight: 36,
 	},
 	pressed: {
 		opacity: 0.7,
