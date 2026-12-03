@@ -351,12 +351,16 @@ export function ChatPanel({
 				menu={menu}
 				mine={menu?.message.sender === meId}
 				onDismiss={() => setMenu(null)}
-				onReact={() => {
-					setReactingTo(menu!.message.id)
+				// The menu hands back its message rather than these reading
+				// `menu`: the React Compiler hoists a closure's property reads
+				// into render as cache keys, so `menu!.message` here threw on
+				// every render with the menu closed.
+				onReact={(message) => {
+					setReactingTo(message.id)
 					setMenu(null)
 				}}
-				onReply={() => {
-					setReplyingTo(menu!.message)
+				onReply={(message) => {
+					setReplyingTo(message)
 					setMenu(null)
 					inputRef.current?.focus()
 				}}
@@ -387,8 +391,8 @@ function MessageMenu({
 	menu: { message: ThreadMessage; rect: BubbleRect } | null
 	mine: boolean
 	onDismiss: () => void
-	onReact: () => void
-	onReply: () => void
+	onReact: (message: ThreadMessage) => void
+	onReply: (message: ThreadMessage) => void
 }) {
 	const { width, height } = useWindowDimensions()
 	if (!menu) return null
@@ -430,13 +434,13 @@ function MessageMenu({
 				<MenuItem
 					icon="happy-outline"
 					label="React"
-					onPress={onReact}
+					onPress={() => onReact(message)}
 				/>
 				<View style={styles.menuDivider} />
 				<MenuItem
 					icon="arrow-undo-outline"
 					label="Reply"
-					onPress={onReply}
+					onPress={() => onReply(message)}
 				/>
 			</View>
 		</Modal>

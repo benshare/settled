@@ -215,5 +215,9 @@
 		"notes": [
 			"Long-press a chat message to react with any emoji or reply to it."
 		]
+	},
+	{
+		"id": "2026-12-03.12",
+		"notes": ["Opening chat no longer crashes the app."]
 	}
 ]
