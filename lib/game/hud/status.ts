@@ -29,9 +29,9 @@ type Ctx = {
 	// The one non-uniform input: a placement turn is drafted locally, so only
 	// the acting client knows which piece is owed (see `placementLine`).
 	placementStage: PlacementStage
-	// Whether the viewer is the back-to-back seat and still owes its nomination
-	// of which settlement it placed second.
-	needsNomination: boolean
+	// Whether the viewer is the back-to-back seat with both pairs drafted, so
+	// tapping either settlement swaps their placement order.
+	canReorderPlacements: boolean
 	// The local queue holds a move that wins the game, and hasn't been sent.
 	// This viewer knows; the table doesn't yet.
 	pendingWin: boolean
@@ -156,8 +156,8 @@ function placementLine(ctx: Ctx): string | null {
 	const turn = ctx.gameState.currentTurn ?? 0
 	const whose = turn === ctx.meIdx ? 'Your' : `${nameOf(turn, ctx)}'s`
 	if (ctx.placementStage === 'ready')
-		return ctx.needsNomination
-			? 'Which settlement did you place second?'
+		return ctx.canReorderPlacements
+			? 'Tap settlements to switch placement order'
 			: `${whose} placements are ready to confirm`
 	const piece = ctx.placementStage === 'road' ? 'road' : 'settlement'
 	return `${whose} turn to place ${piece}`
