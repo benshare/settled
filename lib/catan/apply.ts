@@ -517,7 +517,8 @@ function applyBuildCity(
 	// A caravaner may upgrade their own co-located settlement in place; it stays
 	// in the side-map. Everyone else upgrades a base settlement.
 	const cv = state.caravanVertices?.[vertex]
-	const isCaravanUpgrade = cv?.player === meIdx && cv.building === 'settlement'
+	const isCaravanUpgrade =
+		cv?.player === meIdx && cv.building === 'settlement'
 	const next: GameState = isCaravanUpgrade
 		? {
 				...state,
@@ -668,7 +669,9 @@ function applyBuildObelisk(
 			},
 		},
 		players: state.players.map((p, i) =>
-			i === meIdx ? { ...p, resources: deductHand(p.resources, discard) } : p
+			i === meIdx
+				? { ...p, resources: deductHand(p.resources, discard) }
+				: p
 		),
 	}
 	return finish(
@@ -1210,7 +1213,7 @@ export function startDevPlay(
 
 	const resume: ResumePhase =
 		phase.kind === 'main'
-			? { kind: 'main', roll: phase.roll, trade: phase.trade }
+			? { kind: 'main', roll: phase.roll, trades: phase.trades }
 			: { kind: 'roll' }
 	const devCards = [...player.devCards]
 	devCards.splice(entryIdx, 1)

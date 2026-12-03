@@ -590,10 +590,9 @@ export type BankKind =
 // Phase to return to after a sub-phase (discard → move_robber → steal,
 // road_building) completes. A knight played during `roll` (pre-roll) resumes
 // to `roll`; anything triggered from main (or the 7-roll chain) resumes to
-// `main` with its trade snapshot.
+// `main` with its open trades snapshot.
 export type ResumePhase =
-	| { kind: 'roll' }
-	| { kind: 'main'; roll: DiceRoll; trade: TradeOffer | null }
+	{ kind: 'roll' } | { kind: 'main'; roll: DiceRoll; trades: TradeOffer[] }
 
 export type Phase =
 	// Bonus-game-only pre-placement phase. Each player is dealt two bonus
@@ -663,9 +662,10 @@ export type Phase =
 	// places free roads one at a time; on completion we transition to
 	// `resume`.
 	| { kind: 'road_building'; resume: ResumePhase; remaining: 1 | 2 }
-	// `trade` piggy-backs on the main phase so we don't need a separate
-	// top-level field (and a DB column). It's always cleared when leaving main.
-	| { kind: 'main'; roll: DiceRoll; trade: TradeOffer | null }
+	// Open trade offers piggy-back on the main phase so we don't need a separate
+	// top-level field (and a DB column). All belong to `currentTurn`, capped at
+	// MAX_OPEN_TRADES, and the list is always cleared ([]) when leaving main.
+	| { kind: 'main'; roll: DiceRoll; trades: TradeOffer[] }
 	// Scout dev-card peek. After the buy commits, the buyer sees the top
 	// up-to-2 cards and picks one. The other returns to the bottom of
 	// the deck in their drawn order. `cards` is the drawn slice (top-most

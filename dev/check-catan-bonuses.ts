@@ -894,7 +894,7 @@ function testCurioCollector() {
 	equal(curioPickSize(1), 3, '1 card gained → 3 picks')
 	equal(curioPickSize(2), 6, '2 cards gained → 6 picks')
 
-	const main: Phase = { kind: 'main', roll: { a: 1, b: 1 }, trade: null }
+	const main: Phase = { kind: 'main', roll: { a: 1, b: 1 }, trades: [] }
 	const collector = setBonus(baseState(), 0, 'curio_collector')
 
 	// Deferred pick opens for what was owed BEFORE this roll; this roll's own

@@ -259,15 +259,17 @@ function recentActionLine(ctx: Ctx): string | null {
 }
 
 // Who owes an action right now — the chips' dot set. `pendingSeats` covers every
-// phase; an open trade offer is the one wait it can't see.
+// phase; open trade offers are the one wait it can't see. A seat lights up if it
+// owes a response on any open offer (or is a proposer with an acceptance pending
+// on any of theirs).
 export function actingSeats(
 	gameState: GameState,
 	currentTurn: number | null,
 	playerCount: number,
-	offer: TradeOffer | null
+	offers: TradeOffer[]
 ): Set<number> {
 	const seats = new Set(pendingSeats(gameState.phase, currentTurn))
-	if (offer) {
+	for (const offer of offers) {
 		const rejected = offer.rejectedBy ?? []
 		const accepted = offer.acceptedBy ?? []
 		const responders =

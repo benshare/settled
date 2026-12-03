@@ -29,7 +29,7 @@ export function PlayerChips() {
 		game,
 		gameState,
 		displayVP,
-		liveOffer,
+		liveOffers,
 		playerCount,
 		profilesById,
 		seatColors,
@@ -41,7 +41,7 @@ export function PlayerChips() {
 		gameState,
 		gameState.currentTurn,
 		playerCount,
-		liveOffer
+		liveOffers
 	)
 	const seats = game.player_order.map((_, i) => i)
 	// <4 one row; 4–6 two centered rows.

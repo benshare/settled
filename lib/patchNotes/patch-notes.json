@@ -182,6 +182,12 @@
 	{
 		"id": "2026-12-03.6",
 		"notes": [
+			"You can now have up to five trade offers open at once — they line up in one banner at the top of the board, each with its own × to cancel."
+		]
+	},
+	{
+		"id": "2026-12-03.7",
+		"notes": [
 			"During a special build, your button now just says Done.",
 			"When it's not your turn, the main action button stays a disabled Roll instead of changing with the phase."
 		]

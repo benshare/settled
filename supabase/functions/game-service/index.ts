@@ -36,9 +36,10 @@
 //   - steal: during phase='steal' and on the caller's turn, picks a random
 //     resource from the chosen victim (must be in phase.candidates), moves
 //     one card, transitions to phase='main'.
-//   - propose_trade / accept_trade / cancel_trade: single open trade offer
-//     per game, proposed by the current main-phase player. Accept or cancel
-//     clears the offer; end_turn clears it too.
+//   - propose_trade / accept_trade / cancel_trade: up to MAX_OPEN_TRADES open
+//     offers at once, all proposed by the current main-phase player. Accept
+//     executes one (and auto-cancels any the proposer can no longer afford);
+//     cancel drops one; end_turn clears them all.
 //
 // The board/resource/number constants below are duplicated from lib/catan
 // because the Supabase functions directory lives outside the TS project and
@@ -1769,8 +1770,7 @@ function effectiveMonopolyCap(
 }
 
 type ResumePhase =
-	| { kind: 'roll' }
-	| { kind: 'main'; roll: DiceRoll; trade: TradeOffer | null }
+	{ kind: 'roll' } | { kind: 'main'; roll: DiceRoll; trades: TradeOffer[] }
 
 type ForgerPickEntry = {
 	idx: number
@@ -1814,7 +1814,7 @@ type Phase =
 			from7?: boolean
 	  }
 	| { kind: 'road_building'; resume: ResumePhase; remaining: 1 | 2 }
-	| { kind: 'main'; roll: DiceRoll; trade: TradeOffer | null }
+	| { kind: 'main'; roll: DiceRoll; trades: TradeOffer[] }
 	// `resume` also accepts a `special_build` snapshot, since a scout may buy
 	// in their special-build slot and must land back on the queue it came from.
 	| {
@@ -2830,7 +2830,8 @@ function isValidBuildSettlementVertex(
 ): boolean {
 	if (!canBuildMoreSettlements(state, playerIdx)) return false
 	if (vertexStateOf(state, vertex).occupied) {
-		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex)) return false
+		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex))
+			return false
 	}
 	for (const n of boardFor(state.variant).neighborVertices[vertex]) {
 		if (vertexStateOf(state, n).occupied) return false
@@ -4207,6 +4208,63 @@ function offeredCardsByPlayer(
 
 // --- Trade rules (must match lib/catan/trade) ------------------------------
 
+// The active player may hold up to this many open offers at once.
+const MAX_OPEN_TRADES = 5
+
+function addHands(a: ResourceHand, b: ResourceHand): ResourceHand {
+	const out: ResourceHand = { brick: 0, wood: 0, sheep: 0, wheat: 0, ore: 0 }
+	for (const r of RESOURCES) out[r] = a[r] + b[r]
+	return out
+}
+
+// The open offers on a `main` phase, tolerant of the legacy single-offer shape
+// (`trade: TradeOffer | null`) on rows written before multi-trade.
+function openTradesOf(phase: {
+	trades?: TradeOffer[] | null
+	trade?: TradeOffer | null
+}): TradeOffer[] {
+	if (Array.isArray(phase.trades)) return phase.trades
+	return phase.trade ? [phase.trade] : []
+}
+
+// Ids of the proposer's open offers whose `give` their current hand can no
+// longer cover — the auto-cancel cascade after an offer executes.
+function unaffordableOfferIds(
+	offers: TradeOffer[],
+	proposerIdx: number,
+	resources: ResourceHand
+): string[] {
+	return offers
+		.filter((o) => o.from === proposerIdx && !canAfford(resources, o.give))
+		.map((o) => o.id)
+}
+
+// After an offer executes and the proposer's hand (post-swap) shrinks, drop the
+// executed offer and auto-cancel any remaining offers the proposer can no longer
+// afford. Returns the surviving offers and a `trade_canceled` event per drop
+// (same shape as a manual cancel, so ActionLog + recipients' banners resolve
+// identically). No push is sent for an auto-cancel.
+function resolveTradesAfterSwap(
+	trades: TradeOffer[],
+	executedId: string,
+	proposerIdx: number,
+	proposerResources: ResourceHand,
+	at: string
+): { nextTrades: TradeOffer[]; cancelEvents: Record<string, unknown>[] } {
+	const remaining = trades.filter((o) => o.id !== executedId)
+	const cancelled = new Set(
+		unaffordableOfferIds(remaining, proposerIdx, proposerResources)
+	)
+	const nextTrades = remaining.filter((o) => !cancelled.has(o.id))
+	const cancelEvents = [...cancelled].map((offer_id) => ({
+		kind: 'trade_canceled',
+		offer_id,
+		from: proposerIdx,
+		at,
+	}))
+	return { nextTrades, cancelEvents }
+}
+
 function isValidTradeShape(give: ResourceHand, receive: ResourceHand): boolean {
 	let giveTotal = 0
 	let receiveTotal = 0
@@ -4855,11 +4913,17 @@ async function loadGame(
 	if (!stateRow)
 		return { ok: false, response: err(404, 'game state not found') }
 
-	// Normalize phase.main.trade for rows written before trade existed.
+	// Normalize a `main` phase to the `trades[]` shape, folding in the legacy
+	// single `trade` field (and a pre-trade row with neither) written before
+	// multi-trade. Rebuilt explicitly so no stale `trade` key is persisted.
 	const rawPhase = stateRow.phase as Phase
 	const phase: Phase =
-		rawPhase.kind === 'main' && rawPhase.trade === undefined
-			? { ...rawPhase, trade: null }
+		rawPhase.kind === 'main'
+			? {
+					kind: 'main',
+					roll: rawPhase.roll,
+					trades: openTradesOf(rawPhase),
+				}
 			: rawPhase
 
 	const state: GameState = {
@@ -5684,7 +5748,7 @@ async function applyRollOutcome(
 				...investorResult.events,
 				...shepherdResult.events,
 			]
-			const mainPhase: Phase = { kind: 'main', roll: dice, trade: null }
+			const mainPhase: Phase = { kind: 'main', roll: dice, trades: [] }
 			// Curio collector: this friendly 7 is a straight-to-main exit, so
 			// anything owed from prior turns is picked here (nothing to
 			// accumulate — a 7 is never a 2/12).
@@ -5745,7 +5809,7 @@ async function applyRollOutcome(
 		)
 		const pending = forced.pending
 		const afterForced: GameState = { ...state, players: forced.players }
-		const resume: ResumePhase = { kind: 'main', roll: dice, trade: null }
+		const resume: ResumePhase = { kind: 'main', roll: dice, trades: [] }
 		const hasDiscards = Object.keys(pending).length > 0
 		const nomadResult = hasDiscards
 			? { players: forced.players, events: [] as unknown[] }
@@ -6014,7 +6078,7 @@ async function applyRollOutcome(
 		stateAfter = { ...stateAfter, players: nextPlayers }
 	}
 
-	const mainPhase: Phase = { kind: 'main', roll: dice, trade: null }
+	const mainPhase: Phase = { kind: 'main', roll: dice, trades: [] }
 	let nextPhase: Phase = mainPhase
 
 	// On a bonus roll, no sub-phases fire and we don't want to stomp the
@@ -8799,7 +8863,8 @@ function applyBuildCity(
 	// A caravaner may upgrade their own co-located settlement in place; it stays
 	// in the side-map. Everyone else upgrades a base settlement.
 	const cv = state.caravanVertices?.[vertex]
-	const isCaravanUpgrade = cv?.player === meIdx && cv.building === 'settlement'
+	const isCaravanUpgrade =
+		cv?.player === meIdx && cv.building === 'settlement'
 	const next: GameState = isCaravanUpgrade
 		? {
 				...state,
@@ -8945,7 +9010,9 @@ function applyBuildObelisk(
 			},
 		},
 		players: state.players.map((p, i) =>
-			i === meIdx ? { ...p, resources: deductHand(p.resources, discard) } : p
+			i === meIdx
+				? { ...p, resources: deductHand(p.resources, discard) }
+				: p
 		),
 	}
 	return finish(
@@ -9469,7 +9536,7 @@ export function startDevPlay(
 
 	const resume: ResumePhase =
 		phase.kind === 'main'
-			? { kind: 'main', roll: phase.roll, trade: phase.trade }
+			? { kind: 'main', roll: phase.roll, trades: phase.trades }
 			: { kind: 'roll' }
 	const devCards = [...player.devCards]
 	devCards.splice(entryIdx, 1)
@@ -10228,14 +10295,20 @@ async function handleProposeTrade(
 
 	const phase = state.phase
 	if (phase.kind !== 'main') return err(400, 'expected main phase')
-	if (phase.trade !== null) return err(400, 'trade already open')
+	if (phase.trades.length >= MAX_OPEN_TRADES)
+		return err(400, 'too many open trades')
 
 	const give = normalizeHand(body.give)
 	const receive = normalizeHand(body.receive)
 	if (!give || !receive) return err(400, 'invalid resource hand')
 	if (!isValidTradeShape(give, receive))
 		return err(400, 'invalid trade shape')
-	if (!canAfford(state.players[meIdx].resources, give))
+	// Cumulative guard: the hand must cover every open give plus this one, so a
+	// player can't stack offers they could never all honor. The per-accept
+	// re-check below is still the backstop once hands actually move.
+	let committed = give
+	for (const o of phase.trades) committed = addHands(committed, o.give)
+	if (!canAfford(state.players[meIdx].resources, committed))
 		return err(400, 'insufficient resources')
 
 	const playerCount = game.player_order.length
@@ -10262,7 +10335,7 @@ async function handleProposeTrade(
 		acceptedBy: [],
 	}
 
-	const nextPhase: Phase = { ...phase, trade: offer }
+	const nextPhase: Phase = { ...phase, trades: [...phase.trades, offer] }
 	const { error: stateErr } = await admin
 		.from('game_states')
 		.update({ phase: nextPhase })
@@ -10317,8 +10390,8 @@ async function handleAcceptTrade(
 	if (game.status !== 'active') return err(400, 'not active')
 	const phase = state.phase
 	if (phase.kind !== 'main') return err(400, 'expected main phase')
-	const offer = phase.trade
-	if (!offer || offer.id !== body.offer_id) return err(404, 'offer not found')
+	const offer = phase.trades.find((o) => o.id === body.offer_id)
+	if (!offer) return err(404, 'offer not found')
 
 	const meIdx = game.player_order.indexOf(me)
 	if (meIdx < 0) return err(403, 'not a participant')
@@ -10342,7 +10415,12 @@ async function handleAcceptTrade(
 			// banner is hidden, so re-accepting is unusual).
 			rejectedBy: rejectedByOf(offer).filter((i) => i !== meIdx),
 		}
-		const nextPhase: Phase = { ...phase, trade: nextOffer }
+		const nextPhase: Phase = {
+			...phase,
+			trades: phase.trades.map((o) =>
+				o.id === offer.id ? nextOffer : o
+			),
+		}
 		const { error: acceptErr } = await admin
 			.from('game_states')
 			.update({ phase: nextPhase })
@@ -10387,7 +10465,15 @@ async function handleAcceptTrade(
 		offer.give,
 		offer.receive
 	)
-	const nextPhase: Phase = { ...phase, trade: null }
+	const at = new Date().toISOString()
+	const { nextTrades, cancelEvents } = resolveTradesAfterSwap(
+		phase.trades,
+		offer.id,
+		offer.from,
+		nextPlayers[offer.from].resources,
+		at
+	)
+	const nextPhase: Phase = { ...phase, trades: nextTrades }
 
 	const { error: stateErr } = await admin
 		.from('game_states')
@@ -10402,11 +10488,11 @@ async function handleAcceptTrade(
 		to: meIdx,
 		give: offer.give,
 		receive: offer.receive,
-		at: new Date().toISOString(),
+		at,
 	}
 	const { error: gameErr } = await admin
 		.from('games')
-		.update({ events: [...(game.events ?? []), event] })
+		.update({ events: [...(game.events ?? []), event, ...cancelEvents] })
 		.eq('id', game.id)
 	if (gameErr) return err(500, 'could not log event')
 
@@ -10439,14 +10525,17 @@ async function handleCancelTrade(
 
 	const phase = state.phase
 	if (phase.kind !== 'main') return err(400, 'expected main phase')
-	const offer = phase.trade
-	if (!offer || offer.id !== body.offer_id) return err(404, 'offer not found')
+	const offer = phase.trades.find((o) => o.id === body.offer_id)
+	if (!offer) return err(404, 'offer not found')
 
 	const meIdx = game.player_order.indexOf(me)
 	if (meIdx < 0) return err(403, 'not a participant')
 	if (offer.from !== meIdx) return err(403, 'not your offer')
 
-	const nextPhase: Phase = { ...phase, trade: null }
+	const nextPhase: Phase = {
+		...phase,
+		trades: phase.trades.filter((o) => o.id !== offer.id),
+	}
 	const { error: stateErr } = await admin
 		.from('game_states')
 		.update({ phase: nextPhase })
@@ -10479,8 +10568,8 @@ async function handleRejectTrade(
 
 	const phase = state.phase
 	if (phase.kind !== 'main') return err(400, 'expected main phase')
-	const offer = phase.trade
-	if (!offer || offer.id !== body.offer_id) return err(404, 'offer not found')
+	const offer = phase.trades.find((o) => o.id === body.offer_id)
+	if (!offer) return err(404, 'offer not found')
 
 	const meIdx = game.player_order.indexOf(me)
 	if (meIdx < 0) return err(403, 'not a participant')
@@ -10497,7 +10586,10 @@ async function handleRejectTrade(
 		// acceptance so backing out fully removes this player from the offer.
 		acceptedBy: acceptedByOf(offer).filter((i) => i !== meIdx),
 	}
-	const nextPhase: Phase = { ...phase, trade: nextOffer }
+	const nextPhase: Phase = {
+		...phase,
+		trades: phase.trades.map((o) => (o.id === offer.id ? nextOffer : o)),
+	}
 	const { error: stateErr } = await admin
 		.from('game_states')
 		.update({ phase: nextPhase })
@@ -10551,8 +10643,8 @@ async function handleConfirmTrade(
 	if (game.status !== 'active') return err(400, 'not active')
 	const phase = state.phase
 	if (phase.kind !== 'main') return err(400, 'expected main phase')
-	const offer = phase.trade
-	if (!offer || offer.id !== body.offer_id) return err(404, 'offer not found')
+	const offer = phase.trades.find((o) => o.id === body.offer_id)
+	if (!offer) return err(404, 'offer not found')
 
 	const meIdx = game.player_order.indexOf(me)
 	if (meIdx < 0) return err(403, 'not a participant')
@@ -10575,7 +10667,15 @@ async function handleConfirmTrade(
 		offer.give,
 		offer.receive
 	)
-	const nextPhase: Phase = { ...phase, trade: null }
+	const at = new Date().toISOString()
+	const { nextTrades, cancelEvents } = resolveTradesAfterSwap(
+		phase.trades,
+		offer.id,
+		offer.from,
+		nextPlayers[offer.from].resources,
+		at
+	)
+	const nextPhase: Phase = { ...phase, trades: nextTrades }
 
 	const { error: stateErr } = await admin
 		.from('game_states')
@@ -10592,11 +10692,11 @@ async function handleConfirmTrade(
 		to: withIdx,
 		give: offer.give,
 		receive: offer.receive,
-		at: new Date().toISOString(),
+		at,
 	}
 	const { error: gameErr } = await admin
 		.from('games')
-		.update({ events: [...(game.events ?? []), event] })
+		.update({ events: [...(game.events ?? []), event, ...cancelEvents] })
 		.eq('id', game.id)
 	if (gameErr) return err(500, 'could not log event')
 
@@ -10749,7 +10849,7 @@ async function handleBuyDevCard(
 			resume:
 				phase.kind === 'special_build'
 					? { kind: 'special_build', queue: phase.queue }
-					: { kind: 'main', roll: phase.roll, trade: null },
+					: { kind: 'main', roll: phase.roll, trades: [] },
 			owner: meIdx,
 			cards: peek,
 		}
@@ -11538,7 +11638,12 @@ async function handleMonkKeep(
 	})
 	const nextPhase: Phase = state.phase.resume
 	const events: unknown[] = [
-		{ kind: 'monk_kept', player: meIdx, keep, at: new Date().toISOString() },
+		{
+			kind: 'monk_kept',
+			player: meIdx,
+			keep,
+			at: new Date().toISOString(),
+		},
 	]
 	const { players: finalPlayers, phase: finalPhase } =
 		await resumeAfterReaction(state, nextPlayers, nextPhase, events)
@@ -11655,7 +11760,13 @@ async function handleSlotBuildChoice(
 				},
 			},
 		}
-		events.push({ kind: 'city_built', player: meIdx, vertex, free: true, at })
+		events.push({
+			kind: 'city_built',
+			player: meIdx,
+			vertex,
+			free: true,
+			at,
+		})
 	} else if (item === 'dev_card') {
 		if (state.devDeck.length === 0) return err(400, 'deck is empty')
 		const card = state.devDeck[0]

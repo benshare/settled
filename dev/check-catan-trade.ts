@@ -3,17 +3,22 @@
 // failure.
 
 import {
+	MAX_OPEN_TRADES,
 	acceptedByOf,
 	addresseesOf,
 	applyTradeToPlayers,
 	canAfford,
+	canAffordWithOpenOffers,
 	emptyHand,
 	handIsEmpty,
 	isOfferAddressedTo,
 	isOfferRejectedByAll,
 	isValidTradeShape,
 	newTradeId,
+	offersForViewer,
+	openTradesOf,
 	rejectedByOf,
+	unaffordableOfferIds,
 } from '../lib/catan/trade'
 import type { PlayerState, ResourceHand, TradeOffer } from '../lib/catan/types'
 
@@ -239,6 +244,116 @@ function testAcceptanceKeepsOfferAlive() {
 	)
 }
 
+// --- Multiple concurrent offers --------------------------------------------
+
+function testOpenTradesOf() {
+	// New shape passes through.
+	const a = offer({ id: 'a' })
+	const b = offer({ id: 'b' })
+	equal(
+		JSON.stringify(openTradesOf({ trades: [a, b] }).map((o) => o.id)),
+		JSON.stringify(['a', 'b']),
+		'trades[] passes through'
+	)
+	// Legacy single offer folds into a one-element list.
+	equal(
+		JSON.stringify(openTradesOf({ trade: a }).map((o) => o.id)),
+		JSON.stringify(['a']),
+		'legacy single trade → [trade]'
+	)
+	// Legacy null / absent → empty.
+	equal(openTradesOf({ trade: null }).length, 0, 'legacy null → []')
+	equal(openTradesOf({}).length, 0, 'absent → []')
+	// Empty new-shape list stays empty (not treated as legacy).
+	equal(openTradesOf({ trades: [] }).length, 0, 'empty trades[] → []')
+}
+
+function testOffersForViewer() {
+	// from 0; o1 → player 2 only, o2 → all, o3 → player 1 only. Created in that
+	// order.
+	const o1 = offer({ id: 'o1', from: 0, to: [2] })
+	const o2 = offer({ id: 'o2', from: 0, to: [] })
+	const o3 = offer({ id: 'o3', from: 0, to: [1] })
+	const offers = [o1, o2, o3]
+
+	// Player 1 is addressed by o2 (all) and o3; o1 is not for them. Addressed
+	// ones first, in creation order (o2 before o3), then the rest (o1).
+	equal(
+		JSON.stringify(offersForViewer(offers, 1).map((o) => o.id)),
+		JSON.stringify(['o2', 'o3', 'o1']),
+		'addressee sees their offers first, creation order within groups'
+	)
+
+	// Proposer (0) is addressed by none of their own → pure creation order.
+	equal(
+		JSON.stringify(offersForViewer(offers, 0).map((o) => o.id)),
+		JSON.stringify(['o1', 'o2', 'o3']),
+		'proposer sees creation order'
+	)
+
+	// An offer this viewer already rejected is hidden.
+	const rejectedByMe = offer({ id: 'o4', from: 0, to: [1], rejectedBy: [1] })
+	equal(
+		offersForViewer([rejectedByMe], 1).length,
+		0,
+		'rejected offer is hidden from the rejecter'
+	)
+}
+
+function testUnaffordableOfferIds() {
+	// Proposer 0 has 2 wheat open across two offers (1 each) plus a wood offer.
+	const o1 = offer({ id: 'o1', from: 0, give: hand({ wheat: 1 }) })
+	const o2 = offer({ id: 'o2', from: 0, give: hand({ wheat: 1 }) })
+	const o3 = offer({ id: 'o3', from: 0, give: hand({ wood: 1 }) })
+	const offers = [o1, o2, o3]
+
+	// Hand of 1 wheat + 1 wood: one of the wheat offers is now unaffordable (a
+	// single offer's give is checked in isolation — each wheat offer needs 1,
+	// which the hand still has, so neither is individually unaffordable).
+	equal(
+		JSON.stringify(unaffordableOfferIds(offers, 0, hand({ wood: 1 }))),
+		JSON.stringify(['o1', 'o2']),
+		'both wheat offers unaffordable with no wheat left'
+	)
+	equal(
+		unaffordableOfferIds(offers, 0, hand({ wheat: 5, wood: 5 })).length,
+		0,
+		'nothing unaffordable with a full hand'
+	)
+	// Only the given proposer's offers are considered.
+	const other = offer({ id: 'x', from: 1, give: hand({ ore: 9 }) })
+	equal(
+		unaffordableOfferIds([other], 0, emptyHand()).length,
+		0,
+		'another seat’s offers are ignored'
+	)
+}
+
+function testCanAffordWithOpenOffers() {
+	// Hand of 3 wheat; two open gives of 1 wheat each; a third of 1 wheat fits.
+	assert(
+		canAffordWithOpenOffers(
+			hand({ wheat: 3 }),
+			[hand({ wheat: 1 }), hand({ wheat: 1 })],
+			hand({ wheat: 1 })
+		),
+		'3 wheat covers 1+1+1'
+	)
+	// A fourth 1-wheat give would exceed the hand.
+	assert(
+		!canAffordWithOpenOffers(
+			hand({ wheat: 3 }),
+			[hand({ wheat: 1 }), hand({ wheat: 1 }), hand({ wheat: 1 })],
+			hand({ wheat: 1 })
+		),
+		'3 wheat cannot cover 1+1+1+1'
+	)
+}
+
+function testMaxOpenTrades() {
+	equal(MAX_OPEN_TRADES, 5, 'cap is 5')
+}
+
 // --- Run ------------------------------------------------------------------
 
 const tests: [string, () => void][] = [
@@ -253,6 +368,11 @@ const tests: [string, () => void][] = [
 	['acceptedByOf', testAcceptedHelpers],
 	['confirm chooses any accepter', testConfirmChoosesAnyAccepter],
 	['acceptance keeps offer alive', testAcceptanceKeepsOfferAlive],
+	['openTradesOf', testOpenTradesOf],
+	['offersForViewer', testOffersForViewer],
+	['unaffordableOfferIds', testUnaffordableOfferIds],
+	['canAffordWithOpenOffers', testCanAffordWithOpenOffers],
+	['MAX_OPEN_TRADES', testMaxOpenTrades],
 ]
 
 for (const [name, fn] of tests) {

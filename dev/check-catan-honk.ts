@@ -18,7 +18,7 @@ function assert(cond: unknown, msg: string): asserts cond {
 
 const NOW = Date.UTC(2026, 0, 1, 12, 0, 0)
 const ROLL: Phase = { kind: 'roll' }
-const MAIN: Phase = { kind: 'main', roll: { a: 3, b: 4 }, trade: null }
+const MAIN: Phase = { kind: 'main', roll: { a: 3, b: 4 }, trades: [] }
 
 // `ago` ms before NOW.
 const at = (ago: number) => new Date(NOW - ago).toISOString()
@@ -68,7 +68,7 @@ function testHonkablePhases() {
 		!can(idle, 1, {
 			kind: 'discard',
 			pending: {},
-			resume: { kind: 'main', roll: { a: 3, b: 4 }, trade: null },
+			resume: { kind: 'main', roll: { a: 3, b: 4 }, trades: [] },
 		}),
 		'discard is a blocking prompt, not honkable'
 	)

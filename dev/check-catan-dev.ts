@@ -101,7 +101,7 @@ function testCanBuyDevCard() {
 	// Forced into main phase + affordable hand.
 	const s: GameState = {
 		...base,
-		phase: { kind: 'main', roll: { a: 3, b: 4 }, trade: null },
+		phase: { kind: 'main', roll: { a: 3, b: 4 }, trades: [] },
 		players: base.players.map((p, i) =>
 			i === 0
 				? { ...p, resources: hand({ sheep: 1, wheat: 1, ore: 1 }) }
