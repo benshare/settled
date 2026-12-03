@@ -239,5 +239,11 @@
 			"You can now get a notification when someone reacts to your chat message (toggle under Chats).",
 			"The unread chat and trade offer icons in your games list are now smaller and gray, so your turn stands out."
 		]
+	},
+	{
+		"id": "2026-12-03.16",
+		"notes": [
+			"Sending a chat with an autocorrect suggestion showing no longer leaves a copy of the message in the input box."
+		]
 	}
 ]

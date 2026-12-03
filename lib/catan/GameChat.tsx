@@ -235,7 +235,24 @@ export function ChatPanel({
 		[thread]
 	)
 
+	// iOS commits a pending autocorrect when a send clears the input, so the
+	// corrected copy of what was just sent lands back in the composer, primed
+	// to be sent twice. A whole multi-character change right after a send,
+	// with the sent text's word count, is that echo: drop it.
+	const lastSend = useRef<{ words: number; at: number } | null>(null)
+
 	function onChangeDraft(v: string) {
+		const sent = lastSend.current
+		lastSend.current = null
+		if (
+			sent &&
+			Date.now() - sent.at < AUTOCORRECT_ECHO_MS &&
+			v.length > 1 &&
+			wordCount(v) === sent.words
+		) {
+			inputRef.current?.clear()
+			return
+		}
 		setDraft(v)
 		noteTyping(v.trim().length > 0)
 	}
@@ -243,6 +260,7 @@ export function ChatPanel({
 	function onSend() {
 		const text = draft.trim()
 		if (!text) return
+		lastSend.current = { words: wordCount(text), at: Date.now() }
 		setDraft('')
 		noteTyping(false)
 		// A failure stays in the thread as a failed bubble with retry/remove,
@@ -750,6 +768,12 @@ function WaveDot({ index }: { index: number }) {
 	}))
 
 	return <Animated.View style={[styles.typingDot, style]} />
+}
+
+const AUTOCORRECT_ECHO_MS = 1000
+
+function wordCount(s: string): number {
+	return s.trim().split(/\s+/).filter(Boolean).length
 }
 
 function ChatComposer({
