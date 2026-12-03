@@ -195,11 +195,23 @@
 	{
 		"id": "2026-12-03.8",
 		"notes": [
-			"New game setting for 5–6 player games: allow bank and port trades during extra build phases (off by default)."
+			"When you place both starting settlements in a row, each shows its order number and tapping either swaps them, instead of having to pick which was second before confirming."
 		]
 	},
 	{
 		"id": "2026-12-03.9",
+		"notes": [
+			"Declined game invites now move to History. If you sent the invite or had already accepted, it waits under Pending until you've opened it once."
+		]
+	},
+	{
+		"id": "2026-12-03.10",
+		"notes": [
+			"New game setting for 5–6 player games: allow bank and port trades during extra build phases (off by default)."
+		]
+	},
+	{
+		"id": "2026-12-03.11",
 		"notes": [
 			"Long-press a chat message to react with any emoji or reply to it."
 		]

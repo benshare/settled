@@ -50,7 +50,7 @@ export type BoardInteraction = {
 	draft: readonly PlacementDraftEntry[]
 	pairsExpected: 1 | 2
 	// Whether this seat picks which settlement counts as its second, and which
-	// one it has nominated — null until it does, which is what blocks Confirm.
+	// one currently does (defaults to draft order).
 	canNominate: boolean
 	nominated: Vertex | null
 	onSelect: (s: PlacementSelection) => void

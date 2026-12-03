@@ -552,7 +552,7 @@ function useGameScreenState(gameId: string) {
 	// second pair for the seat that places both back-to-back. Nothing is sent
 	// until the player confirms, which is what makes taking a piece back free.
 	// `pickLast` is that seat's nomination of which settlement counts as its
-	// second — null until they say, and Confirm stays disabled that whole time.
+	// second — null means draft order.
 	// A draft made under another turn or round reads as empty, so a stale one
 	// (restored from the device, or left by a turn that moved on) is ignored
 	// and overwritten by the next tap.
@@ -611,20 +611,18 @@ function useGameScreenState(gameId: string) {
 		isMyPlacementTurn &&
 		placementPairs === 2 &&
 		gameState?.players[meIdx]?.bonus !== 'aristocrat'
-	// Deliberately not seeded to the settlement drafted second: a default the
-	// player never has to touch is one they never notice, which is exactly how
-	// this choice used to get skipped. Resolved against the draft, so a
-	// nomination for a vertex that has since been taken back clears itself.
+	// Defaults to the settlement drafted second; resolved against the draft,
+	// so a nomination for a vertex since taken back falls back to that default.
 	const nominatedVertex = canNominate
-		? (placementDraft.find((e) => e.vertex === pickLast)?.vertex ?? null)
+		? (placementDraft.find((e) => e.vertex === pickLast)?.vertex ??
+			placementDraft[1]?.vertex ??
+			null)
 		: null
-	// The nomination is the last thing owed at 'ready', and Confirm is blocked
-	// on it — the only arrangement the flow can't carry the player past.
-	const needsNomination =
-		canNominate && placementStage === 'ready' && nominatedVertex === null
+	// Both settlements are down and tapping either swaps their order — what
+	// every 'ready' surface tells the seat it can still do.
+	const canReorderPlacements = canNominate && placementStage === 'ready'
 	const canUndoPlacement = isMyPlacementTurn && placementDraft.length > 0
-	const canConfirmPlacement =
-		isMyPlacementTurn && placementStage === 'ready' && !needsNomination
+	const canConfirmPlacement = isMyPlacementTurn && placementStage === 'ready'
 
 	// Clear build tool + trade panel when we can no longer build — the turn
 	// flips away / we leave main, or a special-build slot passes to someone
@@ -1454,10 +1452,14 @@ function useGameScreenState(gameId: string) {
 
 	// A board tap during placement: it appends to the locally-drafted turn, or
 	// — once every piece is drafted, where the only tappable things are the
-	// seat's own two settlements — nominates the one placed second.
+	// seat's own two settlements — swaps which of them counts as placed second.
 	function onPlacementSelect(s: PlacementSelection) {
 		if (placementStage === 'ready') {
-			if (canNominate && s.kind === 'settlement') setPickLast(s.vertex)
+			if (canNominate && s.kind === 'settlement')
+				setPickLast(
+					placementDraft.find((e) => e.vertex !== nominatedVertex)
+						?.vertex ?? null
+				)
 			return
 		}
 		setPlacementDraft((draft) => {
@@ -1486,10 +1488,9 @@ function useGameScreenState(gameId: string) {
 		// The nominated pair goes last, which is how the server is told: it
 		// stamps the last pair round 2 and pays its starting resources.
 		const pairs = orderedPlacementPairs(placementDraft, nominatedVertex)
-		// The same conditions the confirm button is disabled on, so a stray call
-		// can't half-submit a turn or submit an unnominated one in draft order.
+		// The same condition the confirm button is disabled on, so a stray call
+		// can't half-submit a turn.
 		if (pairs.length !== placementPairs) return
-		if (needsNomination) return
 
 		if (!(await flushBeforeBarrier())) return
 		const res = await placeStart(game.id, pairs)
@@ -2303,7 +2304,7 @@ function useGameScreenState(gameId: string) {
 		submitting,
 		canNominate,
 		nominatedVertex,
-		needsNomination,
+		canReorderPlacements,
 		placementDraft,
 		placementPairs,
 		placementStage,

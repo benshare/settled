@@ -41,6 +41,8 @@ let gamesChannel: RealtimeChannel | null = null
 // Results shown on this device, so a late realtime ending can't re-tag one.
 // See `markResultSeen`.
 const seenThisSession = new Set<string>()
+// Same guard for declined requests. See `markDeclineSeen`.
+const declinesSeenThisSession = new Set<string>()
 
 export type InvitedEntry = {
 	user: string
@@ -437,6 +439,11 @@ type GamesStore = {
 	// viewer hasn't opened yet — `unseen_game_results`. They list under Active
 	// with a "Complete" tag instead of under History.
 	unseenGameIds: string[]
+	// Ids of declined requests (a subset of `pendingRequests`) the viewer was
+	// in on — proposer or already accepted — and hasn't opened since the
+	// decline: `unseen_declined_requests`. They stay under Pending; every
+	// other declined request lists under History.
+	unseenDeclineIds: string[]
 	// Games the viewer pinned while spectating (`game_pins`), newest pin first.
 	// Any status: a pin outlives the game ending, unlike `spectatableGames`.
 	pinnedGames: Game[] | undefined
@@ -454,6 +461,7 @@ type GamesStore = {
 
 	// Optimistic, rolled back on error.
 	markResultSeen: (gameId: string) => Promise<void>
+	markDeclineSeen: (requestId: string) => Promise<void>
 	pinGame: (game: Game) => Promise<ActionResult>
 	unpinGame: (gameId: string) => Promise<ActionResult>
 
@@ -675,6 +683,7 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 	spectatableGames: undefined,
 	completeGames: undefined,
 	unseenGameIds: [],
+	unseenDeclineIds: [],
 	pinnedGames: undefined,
 	profilesById: {},
 	meId: undefined,
@@ -709,6 +718,11 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 			.select('game_id')
 			.eq('user_id', userId)
 
+		const unseenDeclinesPromise = supabase
+			.from('unseen_declined_requests')
+			.select('request_id')
+			.eq('user_id', userId)
+
 		// The embed runs under the games select policies, so a pin on a game
 		// the viewer can no longer read (unfriended) comes back with no game.
 		const pinsPromise = supabase
@@ -717,14 +731,21 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 			.eq('user_id', userId)
 			.order('created_at', { ascending: false })
 
-		const [requestsRes, activeRes, completeRes, unseenRes, pinsRes] =
-			await Promise.all([
-				requestsPromise,
-				activePromise,
-				completePromise,
-				unseenPromise,
-				pinsPromise,
-			])
+		const [
+			requestsRes,
+			activeRes,
+			completeRes,
+			unseenRes,
+			unseenDeclinesRes,
+			pinsRes,
+		] = await Promise.all([
+			requestsPromise,
+			activePromise,
+			completePromise,
+			unseenPromise,
+			unseenDeclinesPromise,
+			pinsPromise,
+		])
 
 		const pendingRequests: GameRequest[] = []
 		if (requestsRes.data) {
@@ -751,6 +772,11 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 		const unseenGameIds = unseenRes.data
 			? unseenRes.data.map((r) => r.game_id)
 			: get().unseenGameIds
+		const unseenDeclineIds = unseenDeclinesRes.data
+			? unseenDeclinesRes.data
+					.map((r) => r.request_id)
+					.filter((id) => !declinesSeenThisSession.has(id))
+			: get().unseenDeclineIds
 		const pinnedGames: Game[] = pinsRes.data
 			? pinsRes.data.flatMap((r) => (r.games ? [r.games] : []))
 			: (get().pinnedGames ?? [])
@@ -803,6 +829,7 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 			spectatableGames,
 			completeGames,
 			unseenGameIds,
+			unseenDeclineIds,
 			pinnedGames,
 			profilesById,
 			loading: false,
@@ -848,12 +875,14 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 			gamesChannel = null
 		}
 		seenThisSession.clear()
+		declinesSeenThisSession.clear()
 		set({
 			pendingRequests: undefined,
 			activeGames: undefined,
 			spectatableGames: undefined,
 			completeGames: undefined,
 			unseenGameIds: [],
+			unseenDeclineIds: [],
 			pinnedGames: undefined,
 			profilesById: {},
 			meId: undefined,
@@ -905,6 +934,32 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 			seenThisSession.delete(gameId)
 			if (wasUnseen && !get().unseenGameIds.includes(gameId)) {
 				set({ unseenGameIds: [gameId, ...get().unseenGameIds] })
+			}
+		}
+	},
+
+	async markDeclineSeen(requestId) {
+		const meId = get().meId
+		if (!meId) return
+		declinesSeenThisSession.add(requestId)
+		const wasUnseen = get().unseenDeclineIds.includes(requestId)
+		if (!wasUnseen) return
+		set({
+			unseenDeclineIds: get().unseenDeclineIds.filter(
+				(id) => id !== requestId
+			),
+		})
+		const { error } = await supabase
+			.from('unseen_declined_requests')
+			.delete()
+			.eq('user_id', meId)
+			.eq('request_id', requestId)
+		if (error) {
+			declinesSeenThisSession.delete(requestId)
+			if (!get().unseenDeclineIds.includes(requestId)) {
+				set({
+					unseenDeclineIds: [requestId, ...get().unseenDeclineIds],
+				})
 			}
 		}
 	},
@@ -1450,7 +1505,12 @@ async function handleRequestChange(
 	if (payload.eventType === 'DELETE') {
 		const oldId = (payload.old as { id?: string }).id
 		if (!oldId) return
-		set({ pendingRequests: current.filter((r) => r.id !== oldId) })
+		set({
+			pendingRequests: current.filter((r) => r.id !== oldId),
+			unseenDeclineIds: get().unseenDeclineIds.filter(
+				(id) => id !== oldId
+			),
+		})
 		return
 	}
 
@@ -1461,10 +1521,30 @@ async function handleRequestChange(
 	}
 
 	if (payload.eventType === 'UPDATE') {
+		// The first decline is exactly what fires the
+		// `unseen_declined_requests` trigger, so mirror its rule here rather
+		// than wait for a resync.
+		const prev = current.find((r) => r.id === decoded.id)
+		const meId = get().meId
+		const unseen = get().unseenDeclineIds
+		const justDeclined = !!prev && isDeclined(decoded) && !isDeclined(prev)
+		const wasInOnIt =
+			!!meId &&
+			(decoded.proposer === meId ||
+				decoded.invited.some(
+					(i) => i.user === meId && i.status === 'accepted'
+				))
 		set({
 			pendingRequests: current.map((r) =>
 				r.id === decoded.id ? decoded : r
 			),
+			unseenDeclineIds:
+				justDeclined &&
+				wasInOnIt &&
+				!unseen.includes(decoded.id) &&
+				!declinesSeenThisSession.has(decoded.id)
+					? [decoded.id, ...unseen]
+					: unseen,
 		})
 		return
 	}
@@ -1558,6 +1638,11 @@ export function tradeAwaitsMe(
 	)
 }
 
+/** Whether any invitee has declined, which kills the request for everyone. */
+export function isDeclined(request: GameRequest): boolean {
+	return request.invited.some((i) => i.status === 'rejected')
+}
+
 /**
  * Whether a game request is waiting on `meId` to accept or reject — the split
  * behind the Games tab (unheaded top section vs. `Pending`) and the tab-bar
@@ -1571,7 +1656,7 @@ export function needsMyResponse(
 	if (!meId) return false
 	const mine = request.invited.find((i) => i.user === meId)
 	if (!mine || mine.status !== 'pending') return false
-	return !request.invited.some((i) => i.status === 'rejected')
+	return !isDeclined(request)
 }
 
 export function describePendingRequest(
