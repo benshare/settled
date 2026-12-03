@@ -155,9 +155,10 @@ export function ChatProvider({
 	const [pendingReactions, setPendingReactions] = useState<
 		Record<string, boolean>
 	>({})
-	// Reply parents older than the loaded window.
+	// Reply parents older than the loaded window; null once fetched and not
+	// found (deleted), so it isn't asked for again.
 	const [olderParents, setOlderParents] = useState<
-		Record<string, ChatMessage>
+		Record<string, ChatMessage | null>
 	>({})
 	const [lastReadAt, setLastReadAt] = useState<string | null>(null)
 	const [typingIds, setTypingIds] = useState<string[]>([])
@@ -604,6 +605,7 @@ export function ChatProvider({
 				if (currentId.current !== forGame || !data) return
 				setOlderParents((prev) => {
 					const next = { ...prev }
+					for (const id of missing) next[id] = null
 					for (const row of data as Partial<ChatMessage>[])
 						next[row.id!] = normalizeMessage(row)
 					return next
