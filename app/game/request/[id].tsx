@@ -4,6 +4,7 @@ import { Avatar } from '@/lib/modules/Avatar'
 import { Button } from '@/lib/modules/Button'
 import { ConfirmModal } from '@/lib/modules/ConfirmModal'
 import {
+	isDeclined,
 	needsMyResponse,
 	type GameRequest,
 	type InvitedEntry,
@@ -31,6 +32,13 @@ export default function PendingGameScreen() {
 	const respond = useGamesStore((s) => s.respond)
 
 	const cancelRequest = useGamesStore((s) => s.cancelRequest)
+	const markDeclineSeen = useGamesStore((s) => s.markDeclineSeen)
+
+	// Opening a declined invite is what moves it from Pending to History.
+	const declined = !!request && isDeclined(request)
+	useEffect(() => {
+		if (declined) void markDeclineSeen(id)
+	}, [declined, id, markDeclineSeen])
 
 	const [busy, setBusy] = useState<'accept' | 'reject' | 'cancel' | null>(
 		null
@@ -187,7 +195,7 @@ function Body({
 	const styles = useMemo(() => makeStyles(colors), [colors])
 	const mine = request.invited.find((i) => i.user === meId)
 	const iAmProposer = meId === request.proposer
-	const someoneRejected = request.invited.some((i) => i.status === 'rejected')
+	const someoneRejected = isDeclined(request)
 	const canRespond = needsMyResponse(request, meId)
 
 	// Participant count = proposer + everyone they invited. We don't filter

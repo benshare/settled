@@ -575,6 +575,39 @@ export type Database = {
           },
         ]
       }
+      unseen_declined_requests: {
+        Row: {
+          created_at: string
+          request_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          request_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          request_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "unseen_declined_requests_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "game_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "unseen_declined_requests_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       unseen_game_results: {
         Row: {
           created_at: string
