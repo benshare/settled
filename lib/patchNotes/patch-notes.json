@@ -160,5 +160,11 @@
 		"notes": [
 			"The Games list now shows a trade icon when someone has offered you a trade, and a chat icon when a game has unread messages."
 		]
+	},
+	{
+		"id": "2026-12-03.3",
+		"notes": [
+			"You can now revisit all past updates any time from Account → About → What's new."
+		]
 	}
 ]

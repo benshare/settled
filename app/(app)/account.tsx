@@ -356,6 +356,16 @@ export default function AccountScreen() {
 				<View style={styles.section}>
 					<Text style={styles.sectionLabel}>About</Text>
 					<UpdatesSettings />
+					<Pressable
+						onPress={() => router.push('/all-patch-notes')}
+						style={({ pressed }) => [
+							styles.row,
+							pressed && styles.rowPressed,
+						]}
+					>
+						<Text style={styles.rowValue}>What&apos;s new</Text>
+						<Text style={styles.rowAction}>View</Text>
+					</Pressable>
 				</View>
 
 				<View style={styles.signOutWrap}>
