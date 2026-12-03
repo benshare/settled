@@ -99,7 +99,7 @@ export function BoardArea({
 		hauntPicks,
 		buildTool,
 		tradePanelOpen,
-		liveOffer,
+		liveOffers,
 		pendingConfirm,
 		robberDraftHex,
 		devBuyConfirmOpen,
@@ -287,9 +287,9 @@ export function BoardArea({
 					onImBack={onClearTimeout}
 				/>
 			)}
-			{liveOffer && !isSpectator && (
+			{liveOffers.length > 0 && !isSpectator && (
 				<TradeBanner
-					offer={liveOffer}
+					offers={liveOffers}
 					meIdx={meIdx}
 					seatColors={seatColors}
 					myHand={myHand}

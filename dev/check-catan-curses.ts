@@ -701,7 +701,7 @@ function testVoluntaryDiscard() {
 		players: setCurse(baseState(), 1, 'compaction').players.map((p, i) =>
 			i === 1 ? { ...p, resources: hand } : p
 		),
-		phase: { kind: 'main', roll: { d1: 3, d2: 4 } as never, trade: null },
+		phase: { kind: 'main', roll: { d1: 3, d2: 4 } as never, trades: [] },
 		currentTurn: 0,
 	}
 	assert(
@@ -734,7 +734,7 @@ function runVoluntaryDiscardFor(curse: 'avarice' | 'age') {
 		phase: {
 			kind: 'main',
 			roll: { d1: 3, d2: 4 } as never,
-			trade: null,
+			trades: [],
 		},
 		currentTurn: 0,
 	}

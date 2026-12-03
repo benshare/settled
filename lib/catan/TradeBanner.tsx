@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
 import { Button } from '../modules/Button'
 import type { Profile } from '../stores/useProfileStore'
@@ -18,20 +18,111 @@ import type { PlayerState, ResourceHand, TradeOffer } from './types'
 const BANNER_IN = FadeInUp.duration(220)
 const BANNER_OUT = FadeOutUp.duration(180)
 
-// Single-offer banner shown to every player while a trade offer is open.
-// The proposer sees "cancel" on their banner. Addressed players see "accept"
-// (disabled when they can't afford) and "reject". A rejecter is filtered out
-// upstream — they don't see the banner anymore. The proposer sees a
-// rejected-by line; once every addressee has rejected, the banner swaps to a
-// terminal "rejected by everyone" state and the screen schedules an auto-cancel.
+const EMPTY_RESOURCES: ResourceHand = {
+	brick: 0,
+	wood: 0,
+	sheep: 0,
+	wheat: 0,
+	ore: 0,
+}
+
+// One banner holding every open trade offer, shown at the top of the board.
+// All open offers belong to one proposer (the turn-holder), so the proposer is
+// named once and the offers themselves scroll horizontally as a strip of cells,
+// each with its own controls — the proposer's × to cancel, an addressee's
+// Accept / Reject. `offers` arrives already ordered for the viewer (offers they
+// can act on first); a player who rejected an offer no longer sees it.
 //
-// Confirm mode (config.tradeMode === 'confirm') rides the same banner: an
-// addressee's Accept only registers into `offer.acceptedBy` (the server does
-// not swap), so the proposer sees a row of accepter chips they tap to Confirm
-// the swap with one of them. Every confirm-mode branch keys off
-// `offer.acceptedBy` — which stays empty in automatic mode (Accept executes
-// immediately there) — so the banner needs no explicit mode flag.
+// Confirm mode (config.tradeMode === 'confirm') rides the same cells: an
+// addressee's Accept only registers into `offer.acceptedBy` (the server does not
+// swap), so the proposer sees a row of accepter chips they tap to Confirm the
+// swap with one of them. Every confirm-mode branch keys off `offer.acceptedBy`
+// — empty in automatic mode (Accept executes immediately) — so no mode flag is
+// needed. Per-offer callbacks take the offer id so each cell binds its own.
 export function TradeBanner({
+	offers,
+	meIdx,
+	myHand,
+	players,
+	playerOrder,
+	profilesById,
+	seatColors,
+	submitting,
+	onAccept,
+	onConfirm,
+	onCancel,
+	onReject,
+}: {
+	offers: TradeOffer[]
+	meIdx: number
+	myHand: ResourceHand | null
+	// Player resources, for gating each accepter's Confirm on affordability.
+	players: PlayerState[]
+	playerOrder: string[]
+	profilesById: Record<string, Profile>
+	// Each seat's color, in seat order. Resolved once in `gameContext`
+	// (`useGame().seatColors`) so this can't disagree with the board.
+	seatColors: readonly string[]
+	submitting: boolean
+	onAccept: (offerId: string) => void
+	// Confirm mode: proposer executes the swap with `accepterIdx`.
+	onConfirm: (offerId: string, accepterIdx: number) => void
+	onCancel: (offerId: string) => void
+	onReject: (offerId: string) => void
+}) {
+	const first = offers[0]
+	if (!first) return null
+
+	// Every open offer shares one proposer (only the turn-holder proposes).
+	const fromIdx = first.from
+	const fromColor = seatColors[fromIdx] ?? colors.textMuted
+	const fromProfile = profilesById[playerOrder[fromIdx]]
+	const fromName =
+		meIdx === fromIdx ? 'You' : (fromProfile?.username ?? 'Player')
+	const multiple = offers.length > 1
+
+	return (
+		<Animated.View
+			entering={BANNER_IN}
+			exiting={BANNER_OUT}
+			style={[styles.banner, { borderLeftColor: fromColor }]}
+		>
+			<Text style={styles.proposer} numberOfLines={1}>
+				{fromName}
+			</Text>
+			<ScrollView
+				horizontal
+				showsHorizontalScrollIndicator={multiple}
+				scrollEnabled={multiple}
+				contentContainerStyle={styles.strip}
+			>
+				{offers.map((offer, i) => (
+					<View key={offer.id} style={styles.cellWrap}>
+						{i > 0 && <View style={styles.divider} />}
+						<TradeCell
+							offer={offer}
+							meIdx={meIdx}
+							myHand={myHand}
+							players={players}
+							playerOrder={playerOrder}
+							profilesById={profilesById}
+							seatColors={seatColors}
+							submitting={submitting}
+							onAccept={() => onAccept(offer.id)}
+							onConfirm={(idx) => onConfirm(offer.id, idx)}
+							onCancel={() => onCancel(offer.id)}
+							onReject={() => onReject(offer.id)}
+						/>
+					</View>
+				))}
+			</ScrollView>
+		</Animated.View>
+	)
+}
+
+// One offer within the strip: the swap on top, its controls beneath. The cell
+// sizes to its content; the strip scrolls when the offers overflow.
+function TradeCell({
 	offer,
 	meIdx,
 	myHand,
@@ -48,28 +139,19 @@ export function TradeBanner({
 	offer: TradeOffer
 	meIdx: number
 	myHand: ResourceHand | null
-	// Player resources, for gating each accepter's Confirm on affordability.
 	players: PlayerState[]
 	playerOrder: string[]
 	profilesById: Record<string, Profile>
-	// Each seat's color, in seat order. Resolved once in `gameContext`
-	// (`useGame().seatColors`) so this can't disagree with the board.
 	seatColors: readonly string[]
 	submitting: boolean
 	onAccept: () => void
-	// Confirm mode: proposer executes the swap with `accepterIdx`.
 	onConfirm: (accepterIdx: number) => void
 	onCancel: () => void
 	onReject: () => void
 }) {
 	const playerCount = playerOrder.length
-	const fromColor = seatColors[offer.from] ?? colors.textMuted
-	const fromProfile = profilesById[playerOrder[offer.from]]
-	const fromName =
-		meIdx === offer.from ? 'You' : (fromProfile?.username ?? 'Player')
-
-	const amAddressed = meIdx !== offer.from && isOfferAddressedTo(offer, meIdx)
 	const amProposer = meIdx === offer.from
+	const amAddressed = !amProposer && isOfferAddressedTo(offer, meIdx)
 	const rejected = rejectedByOf(offer)
 	const accepted = acceptedByOf(offer)
 	const allRejected = isOfferRejectedByAll(offer, playerCount)
@@ -89,21 +171,14 @@ export function TradeBanner({
 					.join(', ')
 			: ''
 
-	// Confirm mode: the proposer gets a tappable chip per accepter. Each is
-	// disabled if that accepter can no longer afford the receive side (hands
-	// can shift between accept and confirm — the server re-checks too).
+	// Confirm mode: the proposer gets a tappable chip per accepter, disabled if
+	// that accepter can no longer afford the receive side (hands shift between
+	// accept and confirm — the server re-checks too).
 	const showAccepters = amProposer && !allRejected && accepted.length > 0
 
 	return (
-		<Animated.View
-			entering={BANNER_IN}
-			exiting={BANNER_OUT}
-			style={[styles.row, { borderLeftColor: fromColor }]}
-		>
-			<View style={styles.body}>
-				<Text style={styles.proposer} numberOfLines={1}>
-					{fromName}
-				</Text>
+		<View style={styles.cell}>
+			<View style={styles.cellContent}>
 				{allRejected ? (
 					<Text style={styles.terminal} numberOfLines={1}>
 						Rejected by everyone
@@ -120,10 +195,11 @@ export function TradeBanner({
 						<HandChips hand={offer.receive} label="Buying" />
 					</View>
 				)}
+
 				{showAccepters && (
 					<View style={styles.acceptersWrap}>
 						<Text style={styles.acceptersLabel} numberOfLines={1}>
-							Confirm trade with
+							Confirm with
 						</Text>
 						<View style={styles.acceptersRow}>
 							{accepted.map((idx) => {
@@ -166,63 +242,58 @@ export function TradeBanner({
 						</View>
 					</View>
 				)}
+
 				{amProposer && !allRejected && rejectedNames.length > 0 && (
 					<Text style={styles.rejectedLine} numberOfLines={1}>
 						Rejected by {rejectedNames}
 					</Text>
 				)}
+
+				{amAddressed && (
+					<View style={styles.actions}>
+						<Button
+							variant="secondary"
+							size="small"
+							onPress={onReject}
+							disabled={submitting}
+							style={styles.rejectBtn}
+						>
+							{amWaiting ? 'Withdraw' : 'Reject'}
+						</Button>
+						{amWaiting ? (
+							<Text style={styles.waiting} numberOfLines={1}>
+								Waiting…
+							</Text>
+						) : (
+							<Button
+								size="small"
+								onPress={onAccept}
+								disabled={!canAccept}
+								loading={submitting}
+								style={styles.acceptBtn}
+							>
+								Accept
+							</Button>
+						)}
+					</View>
+				)}
 			</View>
+
 			{amProposer && (
 				<Pressable
 					onPress={onCancel}
 					disabled={submitting}
 					style={({ pressed }) => [
-						styles.cancelIcon,
+						styles.cancelBtn,
 						pressed && styles.pressed,
 					]}
-					hitSlop={8}
+					hitSlop={10}
 				>
-					<Ionicons name="close" size={16} color={colors.text} />
+					<Ionicons name="close" size={11} color={colors.text} />
 				</Pressable>
 			)}
-			{amAddressed && (
-				<View style={styles.actions}>
-					<Button
-						variant="secondary"
-						size="small"
-						onPress={onReject}
-						disabled={submitting}
-						style={styles.rejectBtn}
-					>
-						{amWaiting ? 'Withdraw' : 'Reject'}
-					</Button>
-					{amWaiting ? (
-						<Text style={styles.waiting} numberOfLines={1}>
-							Waiting…
-						</Text>
-					) : (
-						<Button
-							size="small"
-							onPress={onAccept}
-							disabled={!canAccept}
-							loading={submitting}
-							style={styles.acceptBtn}
-						>
-							Accept
-						</Button>
-					)}
-				</View>
-			)}
-		</Animated.View>
+		</View>
 	)
-}
-
-const EMPTY_RESOURCES: ResourceHand = {
-	brick: 0,
-	wood: 0,
-	sheep: 0,
-	wheat: 0,
-	ore: 0,
 }
 
 function HandChips({ hand, label }: { hand: ResourceHand; label: string }) {
@@ -252,20 +323,6 @@ function HandChips({ hand, label }: { hand: ResourceHand; label: string }) {
 	)
 }
 
-// Returns the offer the local player should see, or null if it should be
-// hidden (because they already rejected it). Game-screen wiring uses this to
-// dismiss the banner immediately for a rejecter while leaving server state
-// intact for the proposer to keep tallying.
-export function visibleOfferFor(
-	offer: TradeOffer | null,
-	meIdx: number
-): TradeOffer | null {
-	if (!offer) return null
-	const rejected = rejectedByOf(offer)
-	if (rejected.includes(meIdx)) return null
-	return offer
-}
-
 const SHORT: Record<Resource, string> = {
 	wood: 'Wd',
 	wheat: 'Wh',
@@ -275,10 +332,8 @@ const SHORT: Record<Resource, string> = {
 }
 
 const styles = StyleSheet.create({
-	row: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		gap: spacing.sm,
+	banner: {
+		gap: 4,
 		marginHorizontal: spacing.md,
 		marginTop: spacing.sm,
 		padding: spacing.sm,
@@ -289,20 +344,38 @@ const styles = StyleSheet.create({
 		borderLeftWidth: 4,
 		boxShadow: shadow.raised,
 	},
-	body: {
-		flex: 1,
-		gap: 2,
-	},
 	proposer: {
 		fontSize: font.sm,
 		fontWeight: '700',
 		color: colors.text,
 	},
+	strip: {
+		flexDirection: 'row',
+		alignItems: 'flex-start',
+	},
+	cellWrap: {
+		flexDirection: 'row',
+		alignItems: 'stretch',
+	},
+	// A hairline between adjacent offers, so the strip still reads as one banner.
+	divider: {
+		width: StyleSheet.hairlineWidth,
+		alignSelf: 'stretch',
+		backgroundColor: colors.border,
+		marginHorizontal: spacing.sm,
+	},
+	cell: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: spacing.sm,
+	},
+	cellContent: {
+		gap: 4,
+	},
 	swapRow: {
 		flexDirection: 'row',
 		alignItems: 'flex-end',
 		gap: spacing.xs,
-		flexWrap: 'wrap',
 	},
 	// Nudged up so the arrow reads as centered against the chip row rather
 	// than sitting on its baseline.
@@ -336,10 +409,8 @@ const styles = StyleSheet.create({
 	rejectedLine: {
 		fontSize: font.xs,
 		color: colors.textSecondary,
-		marginTop: 2,
 	},
 	acceptersWrap: {
-		marginTop: 4,
 		gap: 4,
 	},
 	acceptersLabel: {
@@ -383,9 +454,11 @@ const styles = StyleSheet.create({
 		fontWeight: '600',
 		color: colors.textSecondary,
 	},
-	cancelIcon: {
-		width: 28,
-		height: 28,
+	// The proposer's per-offer cancel — a small icon-only × to the right of the
+	// trade. Kept compact; `hitSlop` gives it a comfortable tap target.
+	cancelBtn: {
+		width: 18,
+		height: 18,
 		borderRadius: radius.full,
 		alignItems: 'center',
 		justifyContent: 'center',

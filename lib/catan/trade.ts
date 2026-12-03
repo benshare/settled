@@ -5,8 +5,18 @@
 import { RESOURCES } from './board'
 import type { PlayerState, ResourceHand, TradeOffer } from './types'
 
+// The active player may hold up to this many open offers at once. Only the
+// turn-holder can propose, so this bounds the whole `main` phase's trade list.
+export const MAX_OPEN_TRADES = 5
+
 export function emptyHand(): ResourceHand {
 	return { brick: 0, wood: 0, sheep: 0, wheat: 0, ore: 0 }
+}
+
+export function addHands(a: ResourceHand, b: ResourceHand): ResourceHand {
+	const out = emptyHand()
+	for (const r of RESOURCES) out[r] = a[r] + b[r]
+	return out
 }
 
 export function handIsEmpty(h: ResourceHand): boolean {
@@ -96,7 +106,71 @@ export function isOfferRejectedByAll(
 	return addressees.every((idx) => rejected.has(idx))
 }
 
-// 8-char base36 id. Sufficient uniqueness for at-most-one-open-trade-at-a-time.
+// 8-char base36 id. Collisions across the ≤MAX_OPEN_TRADES open at once (and a
+// turn's history) are vanishing.
 export function newTradeId(): string {
 	return Math.random().toString(36).slice(2, 10)
+}
+
+// The open offers on a `main` phase, tolerant of the legacy single-offer shape.
+// Rows written before multi-trade carry `trade: TradeOffer | null`; new rows
+// carry `trades: TradeOffer[]`. Every reader (client + edge) funnels through
+// here so a mid-rollout row with either shape reads correctly.
+export function openTradesOf(phase: {
+	trades?: TradeOffer[] | null
+	trade?: TradeOffer | null
+}): TradeOffer[] {
+	if (Array.isArray(phase.trades)) return phase.trades
+	return phase.trade ? [phase.trade] : []
+}
+
+// Returns true if the local player should still see this offer. A player who
+// already rejected it has dismissed it locally (server state stays intact so
+// the proposer keeps tallying), so it's hidden from them.
+export function isOfferVisibleTo(offer: TradeOffer, meIdx: number): boolean {
+	return !rejectedByOf(offer).includes(meIdx)
+}
+
+// The offers one viewer should see, with the ones they can respond to first.
+// Non-proposers get offers addressed to them ahead of the rest; within each
+// group, creation order is preserved (stable sort). The proposer is addressed
+// by none of their own offers, so they see pure creation order.
+export function offersForViewer(
+	offers: TradeOffer[],
+	meIdx: number
+): TradeOffer[] {
+	const visible = offers.filter((o) => isOfferVisibleTo(o, meIdx))
+	return visible
+		.map((offer, i) => ({ offer, i }))
+		.sort((a, b) => {
+			const aMine = isOfferAddressedTo(a.offer, meIdx) ? 0 : 1
+			const bMine = isOfferAddressedTo(b.offer, meIdx) ? 0 : 1
+			return aMine - bMine || a.i - b.i
+		})
+		.map((e) => e.offer)
+}
+
+// Ids of the proposer's open offers whose `give` their current hand can no
+// longer cover — the auto-cancel cascade after an offer executes and shrinks
+// their hand. Only offers proposed by `proposerIdx` are considered.
+export function unaffordableOfferIds(
+	offers: TradeOffer[],
+	proposerIdx: number,
+	resources: ResourceHand
+): string[] {
+	return offers
+		.filter((o) => o.from === proposerIdx && !canAfford(resources, o.give))
+		.map((o) => o.id)
+}
+
+// True if the proposer's hand can back every open give plus one more — the
+// propose-time guard against stacking offers that together exceed the hand.
+export function canAffordWithOpenOffers(
+	resources: ResourceHand,
+	openGives: ResourceHand[],
+	nextGive: ResourceHand
+): boolean {
+	let total = nextGive
+	for (const g of openGives) total = addHands(total, g)
+	return canAfford(resources, total)
 }

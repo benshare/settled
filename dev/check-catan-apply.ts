@@ -53,7 +53,7 @@ function baseState(): GameState {
 	const home = VERTICES[20]
 	return {
 		...s,
-		phase: { kind: 'main', roll: { a: 3, b: 4 }, trade: null },
+		phase: { kind: 'main', roll: { a: 3, b: 4 }, trades: [] },
 		currentTurn: 0,
 		round: 5,
 		vertices: {

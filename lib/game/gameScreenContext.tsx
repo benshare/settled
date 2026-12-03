@@ -59,8 +59,12 @@ import {
 import type { PlacementSelection } from '@/lib/catan/PlacementLayer'
 import { stealCandidates } from '@/lib/catan/robber'
 import { useSwitchableGames } from '@/lib/catan/switchableGames'
-import { visibleOfferFor } from '@/lib/catan/TradeBanner'
-import { isOfferRejectedByAll } from '@/lib/catan/trade'
+import {
+	MAX_OPEN_TRADES,
+	isOfferRejectedByAll,
+	offersForViewer,
+	openTradesOf,
+} from '@/lib/catan/trade'
 import {
 	gameSizeFor,
 	type GameState,
@@ -638,37 +642,42 @@ function useGameScreenState(gameId: string) {
 		}
 	}, [mainTurnKey])
 
-	// Trade rides on the main phase — there's no top-level field for it.
-	// `serverOffer` is the raw offer on game state; `liveOffer` is what *I*
-	// should see — null once I (as an addressee) have rejected it.
-	const serverOffer =
-		gameState?.phase.kind === 'main' ? gameState.phase.trade : null
-	const liveOffer = visibleOfferFor(serverOffer, meIdx)
+	// Trades ride on the main phase — there's no top-level field for them.
+	// `serverOffers` is the raw open-offer list on game state; `liveOffers` is
+	// what *I* should see — offers I rejected are dropped, and the ones I can act
+	// on (addressed to me) are sorted first.
+	const serverOffers =
+		gameState?.phase.kind === 'main' ? openTradesOf(gameState.phase) : []
+	const liveOffers = offersForViewer(serverOffers, meIdx)
 
-	// Close the compose panel if a live offer appears (we just sent it) or
-	// disappears (someone accepted/cancelled).
-	const liveTradeId = liveOffer?.id ?? null
+	// Close the compose panel once a newly-sent offer lands (the open count
+	// rises). Proposing another is an explicit Trade-button tap.
+	const openTradeCount = serverOffers.length
+	const prevOpenTradeCount = useRef(openTradeCount)
 	useEffect(() => {
-		setTradePanelOpen(false)
-	}, [liveTradeId])
+		if (openTradeCount > prevOpenTradeCount.current)
+			setTradePanelOpen(false)
+		prevOpenTradeCount.current = openTradeCount
+	}, [openTradeCount])
 
-	// Once every addressee has rejected, the proposer's banner shows
-	// "Rejected by everyone" briefly, then auto-cancels. The cancel issuance
-	// is the proposer's responsibility — no other client owns it.
+	// Once every addressee has rejected one of my offers, its banner shows
+	// "Rejected by everyone" briefly, then the offer auto-cancels. The cancel
+	// issuance is the proposer's responsibility — no other client owns it. With
+	// several offers open, each dead one gets its own 2s timer.
 	const playerCount = game?.player_order.length ?? 0
-	const proposerOfferAllRejected =
-		!!serverOffer &&
-		serverOffer.from === meIdx &&
-		isOfferRejectedByAll(serverOffer, playerCount)
+	const myDeadOfferIds = serverOffers
+		.filter((o) => o.from === meIdx && isOfferRejectedByAll(o, playerCount))
+		.map((o) => o.id)
+	const myDeadOfferKey = myDeadOfferIds.join(',')
 	useEffect(() => {
-		if (!proposerOfferAllRejected || !game || !serverOffer) return
-		const offerId = serverOffer.id
+		if (!game || myDeadOfferIds.length === 0) return
 		const gameId = game.id
-		const id = setTimeout(() => {
-			cancelTrade(gameId, offerId)
-		}, 2000)
-		return () => clearTimeout(id)
-	}, [proposerOfferAllRejected, game, serverOffer, cancelTrade])
+		const timers = myDeadOfferIds.map((offerId) =>
+			setTimeout(() => cancelTrade(gameId, offerId), 2000)
+		)
+		return () => timers.forEach(clearTimeout)
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [myDeadOfferKey, game, cancelTrade])
 
 	// A pending confirm — and the metropolitan cost picker, which is the same
 	// thing behind a sheet — is tied to the current phase/turn. If either flips
@@ -1889,19 +1898,10 @@ function useGameScreenState(gameId: string) {
 
 	function onTradePress() {
 		if (!game) return
-		// If we have a live offer we proposed, tapping the Trade button cancels
-		// it outright. Otherwise we toggle the compose panel.
-		if (liveOffer && liveOffer.from === meIdx) {
-			;(async () => {
-				if (!(await flushBeforeBarrier())) return
-				const res = await cancelTrade(game.id, liveOffer.id)
-				setSubmitting(false)
-				if (res.error) notify(res.error)
-			})()
-			return
-		}
-		// Opening the composer hides the board's tool layers, so anything they
-		// raised has to go with them — the same rule as putting a tool away.
+		// The Trade button only toggles the composer now — offers are cancelled
+		// individually from their banners. Opening the composer hides the board's
+		// tool layers, so anything they raised has to go with them — the same rule
+		// as putting a tool away.
 		const opening = !tradePanelOpen
 		setTradePanelOpen(opening)
 		if (opening) {
@@ -1924,34 +1924,34 @@ function useGameScreenState(gameId: string) {
 		if (res.error) notify('Trade failed', res.error)
 	}
 
-	async function onAcceptTrade() {
-		if (!game || !liveOffer) return
+	async function onAcceptTrade(offerId: string) {
+		if (!game) return
 		if (!(await flushBeforeBarrier())) return
-		const res = await acceptTrade(game.id, liveOffer.id)
+		const res = await acceptTrade(game.id, offerId)
 		setSubmitting(false)
 		if (res.error) notify('Accept failed', res.error)
 	}
 
-	async function onCancelTrade() {
-		if (!game || !liveOffer) return
+	async function onCancelTrade(offerId: string) {
+		if (!game) return
 		if (!(await flushBeforeBarrier())) return
-		const res = await cancelTrade(game.id, liveOffer.id)
+		const res = await cancelTrade(game.id, offerId)
 		setSubmitting(false)
 		if (res.error) notify(res.error)
 	}
 
-	async function onRejectTrade() {
-		if (!game || !liveOffer) return
+	async function onRejectTrade(offerId: string) {
+		if (!game) return
 		if (!(await flushBeforeBarrier())) return
-		const res = await rejectTrade(game.id, liveOffer.id)
+		const res = await rejectTrade(game.id, offerId)
 		setSubmitting(false)
 		if (res.error) notify('Reject failed', res.error)
 	}
 
-	async function onConfirmTrade(accepterIdx: number) {
-		if (!game || !liveOffer) return
+	async function onConfirmTrade(offerId: string, accepterIdx: number) {
+		if (!game) return
 		if (!(await flushBeforeBarrier())) return
-		const res = await confirmTrade(game.id, liveOffer.id, accepterIdx)
+		const res = await confirmTrade(game.id, offerId, accepterIdx)
 		setSubmitting(false)
 		if (res.error) notify('Confirm failed', res.error)
 	}
@@ -2030,13 +2030,14 @@ function useGameScreenState(gameId: string) {
 		return out
 	})()
 
-	const hasLiveTrade = !!liveOffer
-	const liveTradeIsMine = !!liveOffer && liveOffer.from === meIdx
 	// Trading — player and bank/port alike — is a main-turn action only. A
-	// special-build slot is build/buy, so the Trade button stays off there.
+	// special-build slot is build/buy, so the Trade button stays off there. The
+	// button only opens the composer (offers are cancelled from their banners);
+	// it's disabled once the open-offer cap is reached.
+	const atTradeCap = serverOffers.length >= MAX_OPEN_TRADES
 	const tradeButtonEnabled =
-		canBuildThisTurn && !hasLiveTrade && !tradePanelOpen
-	const tradeButtonActive = tradePanelOpen || liveTradeIsMine
+		canBuildThisTurn && !atTradeCap && !tradePanelOpen
+	const tradeButtonActive = tradePanelOpen
 
 	// Set-2 build-bar enablement.
 	const superCityCanAfford =
@@ -2268,7 +2269,7 @@ function useGameScreenState(gameId: string) {
 		onSlotBuildItem,
 		onSlotBuildDevCard,
 		onSlotBuildSpot,
-		liveOffer,
+		liveOffers,
 		bonusSelectionData,
 
 		// --- Build / trade bar enablement ------------------------------

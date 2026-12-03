@@ -61,7 +61,7 @@ function testParsing() {
 function testPendingSeats() {
 	equal(
 		pendingSeats(
-			{ kind: 'main', roll: { a: 3, b: 4 }, trade: null },
+			{ kind: 'main', roll: { a: 3, b: 4 }, trades: [] },
 			1
 		).join(),
 		'1',
@@ -184,7 +184,7 @@ function testPendingUserIds() {
 
 function testDeadline() {
 	const base = {
-		phase: { kind: 'main', roll: { a: 1, b: 2 }, trade: null } as Phase,
+		phase: { kind: 'main', roll: { a: 1, b: 2 }, trades: [] } as Phase,
 		currentTurn: 1,
 		playerOrder: ORDER,
 		now: NOW,
