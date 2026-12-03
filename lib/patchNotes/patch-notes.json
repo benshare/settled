@@ -197,5 +197,11 @@
 		"notes": [
 			"New game setting for 5–6 player games: allow bank and port trades during extra build phases (off by default)."
 		]
+	},
+	{
+		"id": "2026-12-03.9",
+		"notes": [
+			"Long-press a chat message to react with any emoji or reply to it."
+		]
 	}
 ]

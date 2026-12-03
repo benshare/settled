@@ -42,12 +42,35 @@ const TYPING_IDLE_MS = 4_000
 // in v1 — see the spec's Out of scope.
 const MESSAGE_LIMIT = 100
 
+// One (emoji, user) pair, in the order reactions were added. A user may hold
+// any number of different emojis on one message, but each emoji once.
+export type ChatReaction = { e: string; u: string }
+
 export type ChatMessage = {
 	id: string
 	game_id: string
 	sender: string
 	body: string
 	created_at: string
+	reply_to: string | null
+	reactions: ChatReaction[]
+}
+
+const MESSAGE_COLUMNS =
+	'id, game_id, sender, body, created_at, reply_to, reactions'
+
+// Rows written before reactions/replies existed, or realtime payloads from a
+// client on an older schema, may lack the new columns.
+function normalizeMessage(raw: Partial<ChatMessage>): ChatMessage {
+	return {
+		id: raw.id!,
+		game_id: raw.game_id!,
+		sender: raw.sender!,
+		body: raw.body ?? '',
+		created_at: raw.created_at!,
+		reply_to: raw.reply_to ?? null,
+		reactions: Array.isArray(raw.reactions) ? raw.reactions : [],
+	}
 }
 
 // A row as the panel renders it. `outgoing` marks one of the viewer's own
@@ -60,6 +83,7 @@ export type ThreadMessage = ChatMessage & {
 type Outgoing = {
 	localId: string
 	body: string
+	replyTo: string | null
 	created_at: string
 	status: 'sending' | 'failed'
 	error: string | null
@@ -82,7 +106,15 @@ export type ChatContextValue = {
 	setOpen: (open: boolean) => void
 	// Optimistic: the message joins `thread` at once and reconciles with its
 	// row when the row arrives (realtime or refetch, whichever is first).
-	send: (body: string) => void
+	// `replyTo` makes it an inline reply to that message.
+	send: (body: string, replyTo?: string | null) => void
+	// Toggle the viewer's `emoji` on a message. Optimistic, like `send`; a
+	// failure quietly reverts.
+	toggleReaction: (messageId: string, emoji: string) => void
+	// Any message a reply points at: from the loaded thread, or fetched on
+	// demand when it is older than the thread's window. Undefined while
+	// unknown (still fetching, or deleted).
+	findMessage: (id: string) => ChatMessage | undefined
 	// For a failed send: try again, or drop it from the thread.
 	retry: (localId: string) => void
 	discard: (localId: string) => void
@@ -113,10 +145,20 @@ export function ChatProvider({
 	children: ReactNode
 }) {
 	const sendMessage = useGamesStore((s) => s.sendMessage)
+	const reactMessage = useGamesStore((s) => s.reactMessage)
 
 	const [messages, setMessages] = useState<ChatMessage[] | undefined>()
 	const [open, setOpen] = useState(requestOpen)
 	const [outbox, setOutbox] = useState<Outgoing[]>([])
+	// Optimistic reaction toggles, keyed `${messageId}\n${emoji}` → on/off,
+	// folded over the server rows until the request answers.
+	const [pendingReactions, setPendingReactions] = useState<
+		Record<string, boolean>
+	>({})
+	// Reply parents older than the loaded window.
+	const [olderParents, setOlderParents] = useState<
+		Record<string, ChatMessage>
+	>({})
 	const [lastReadAt, setLastReadAt] = useState<string | null>(null)
 	const [typingIds, setTypingIds] = useState<string[]>([])
 	const [typing, setTyping] = useState(false)
@@ -147,14 +189,16 @@ export function ChatProvider({
 		const mine = seq.current
 		const { data } = await supabase
 			.from('game_messages')
-			.select('id, game_id, sender, body, created_at')
+			.select(MESSAGE_COLUMNS)
 			.eq('game_id', gameId)
 			.order('created_at', { ascending: false })
 			.limit(MESSAGE_LIMIT)
 		if (currentId.current !== gameId || mine !== seq.current || !data)
 			return
 		// Fetched newest-first for the LIMIT; displayed oldest-first.
-		setMessages((data as ChatMessage[]).slice().reverse())
+		setMessages(
+			(data as Partial<ChatMessage>[]).map(normalizeMessage).reverse()
+		)
 	}, [gameId])
 
 	// Only a change of game empties the thread. A resync re-fetches in place so
@@ -162,6 +206,8 @@ export function ChatProvider({
 	useEffect(() => {
 		setMessages(undefined)
 		setOutbox([])
+		setPendingReactions({})
+		setOlderParents({})
 		setLastReadAt(null)
 		setTypingIds([])
 		setTyping(false)
@@ -180,7 +226,9 @@ export function ChatProvider({
 					filter: `game_id=eq.${gameId}`,
 				},
 				(payload) => {
-					const row = payload.new as ChatMessage
+					const row = normalizeMessage(
+						payload.new as Partial<ChatMessage>
+					)
 					setMessages((prev) => {
 						if (!prev) return prev
 						// The same row can arrive from both the channel and a
@@ -188,6 +236,24 @@ export function ChatProvider({
 						if (prev.some((m) => m.id === row.id)) return prev
 						return [...prev, row]
 					})
+				}
+			)
+			// Reactions are the only thing that changes on a sent row.
+			.on(
+				'postgres_changes',
+				{
+					event: 'UPDATE',
+					schema: 'public',
+					table: 'game_messages',
+					filter: `game_id=eq.${gameId}`,
+				},
+				(payload) => {
+					const row = normalizeMessage(
+						payload.new as Partial<ChatMessage>
+					)
+					setMessages((prev) =>
+						prev?.map((m) => (m.id === row.id ? row : m))
+					)
 				}
 			)
 			// The fetch and the join race each other; a message landing between
@@ -352,9 +418,9 @@ export function ChatProvider({
 	const localSeq = useRef(0)
 
 	const deliver = useCallback(
-		async (localId: string, body: string) => {
+		async (localId: string, body: string, replyTo: string | null) => {
 			const forGame = gameId
-			const { error, id } = await sendMessage(gameId, body)
+			const { error, id } = await sendMessage(gameId, body, replyTo)
 			if (currentId.current !== forGame) return
 			setOutbox((prev) =>
 				prev.map((o) =>
@@ -373,7 +439,7 @@ export function ChatProvider({
 	)
 
 	const send = useCallback(
-		(body: string) => {
+		(body: string, replyTo: string | null = null) => {
 			const text = body.trim()
 			if (!text) return
 			localSeq.current += 1
@@ -384,13 +450,14 @@ export function ChatProvider({
 				{
 					localId,
 					body: text,
+					replyTo,
 					created_at: new Date().toISOString(),
 					status: 'sending',
 					error: null,
 					priorIds: loaded ? new Set(loaded.map((m) => m.id)) : null,
 				},
 			])
-			deliver(localId, text)
+			deliver(localId, text, replyTo)
 		},
 		[deliver]
 	)
@@ -413,7 +480,7 @@ export function ChatProvider({
 						: o
 				)
 			)
-			deliver(localId, target.body)
+			deliver(localId, target.body, target.replyTo)
 		},
 		[outbox, deliver]
 	)
@@ -427,7 +494,10 @@ export function ChatProvider({
 	// realtime INSERT routinely beats the HTTP response, and waiting for the id
 	// would show the message twice in between. A failed send can match too: a
 	// timeout whose insert actually landed resolves itself.
-	const { thread, landed } = useMemo(() => {
+	const { thread, landed } = useMemo((): {
+		thread: ThreadMessage[] | undefined
+		landed: Set<string>
+	} => {
 		const landed = new Set<string>()
 		if (!messages) return { thread: undefined, landed }
 		const claimed = new Set<string>()
@@ -460,19 +530,92 @@ export function ChatProvider({
 				sender: meId ?? '',
 				body: o.body,
 				created_at: o.created_at,
+				reply_to: o.replyTo,
+				reactions: [],
 				outgoing: { status: o.status, error: o.error },
 			}))
+		const reacted = applyPendingReactions(messages, pendingReactions, meId)
 		return {
-			thread: pending.length ? [...messages, ...pending] : messages,
+			thread: pending.length ? [...reacted, ...pending] : reacted,
 			landed,
 		}
-	}, [messages, outbox, meId, gameId])
+	}, [messages, outbox, meId, gameId, pendingReactions])
 
 	// A landed send has its row now; stop carrying it.
 	useEffect(() => {
 		if (landed.size === 0) return
 		setOutbox((prev) => prev.filter((o) => !landed.has(o.localId)))
 	}, [landed])
+
+	// --- Reactions ---------------------------------------------------------
+	const threadRef = useRef(thread)
+	useEffect(() => {
+		threadRef.current = thread
+	}, [thread])
+
+	const toggleReaction = useCallback(
+		async (messageId: string, emoji: string) => {
+			if (!meId) return
+			const target = threadRef.current?.find((m) => m.id === messageId)
+			if (!target || target.outgoing) return
+			const on = !target.reactions.some(
+				(r) => r.e === emoji && r.u === meId
+			)
+			const key = `${messageId}\n${emoji}`
+			const forGame = gameId
+			setPendingReactions((prev) => ({ ...prev, [key]: on }))
+			const { error } = await reactMessage(gameId, messageId, emoji, on)
+			if (currentId.current !== forGame) return
+			// Success: the row's UPDATE carries the truth (realtime, or the
+			// refetch below if the channel dropped it). Failure: revert.
+			if (!error) await fetchMessages()
+			setPendingReactions((prev) => {
+				if (prev[key] !== on) return prev
+				const next = { ...prev }
+				delete next[key]
+				return next
+			})
+		},
+		[gameId, meId, reactMessage, fetchMessages]
+	)
+
+	// --- Reply parents ------------------------------------------------------
+	// A reply can point past the loaded window; fetch those parents once.
+	useEffect(() => {
+		if (!messages) return
+		const have = new Set(messages.map((m) => m.id))
+		const missing = [
+			...new Set(
+				messages
+					.map((m) => m.reply_to)
+					.filter(
+						(id): id is string =>
+							!!id && !have.has(id) && !(id in olderParents)
+					)
+			),
+		]
+		if (missing.length === 0) return
+		const forGame = gameId
+		supabase
+			.from('game_messages')
+			.select(MESSAGE_COLUMNS)
+			.in('id', missing)
+			.then(({ data }) => {
+				if (currentId.current !== forGame || !data) return
+				setOlderParents((prev) => {
+					const next = { ...prev }
+					for (const row of data as Partial<ChatMessage>[])
+						next[row.id!] = normalizeMessage(row)
+					return next
+				})
+			})
+	}, [messages, olderParents, gameId])
+
+	const findMessage = useCallback(
+		(id: string) =>
+			thread?.find((m) => m.id === id) ?? olderParents[id] ?? undefined,
+		[thread, olderParents]
+	)
 
 	const value = useMemo<ChatContextValue>(
 		() => ({
@@ -482,12 +625,16 @@ export function ChatProvider({
 			open,
 			setOpen,
 			send,
+			toggleReaction,
+			findMessage,
 			retry,
 			discard,
 			typingIds,
 			noteTyping,
 		}),
 		[
+			toggleReaction,
+			findMessage,
 			messages,
 			thread,
 			unreadCount,
@@ -501,4 +648,35 @@ export function ChatProvider({
 	)
 
 	return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>
+}
+
+// Fold the viewer's in-flight reaction toggles over the server rows.
+function applyPendingReactions(
+	messages: ChatMessage[],
+	pending: Record<string, boolean>,
+	meId: string | undefined
+): ChatMessage[] {
+	const keys = Object.keys(pending)
+	if (keys.length === 0 || !meId) return messages
+	const byMessage = new Map<string, [string, boolean][]>()
+	for (const key of keys) {
+		const [id, emoji] = key.split('\n')
+		const list = byMessage.get(id) ?? []
+		list.push([emoji, pending[key]])
+		byMessage.set(id, list)
+	}
+	return messages.map((m) => {
+		const toggles = byMessage.get(m.id)
+		if (!toggles) return m
+		let reactions = m.reactions
+		for (const [emoji, on] of toggles) {
+			const has = reactions.some((r) => r.e === emoji && r.u === meId)
+			if (on && !has) reactions = [...reactions, { e: emoji, u: meId }]
+			if (!on && has)
+				reactions = reactions.filter(
+					(r) => !(r.e === emoji && r.u === meId)
+				)
+		}
+		return { ...m, reactions }
+	})
 }

@@ -359,8 +359,8 @@ Each row:
 - tapping a bubble reveals its send time beneath it in the header's format
   minus "Today" ("3:42 PM", "Yesterday 3:42 PM", …), expanding and collapsing
   with a height + fade animation; tapping again hides it. One message at a
-  time — tapping another moves it. Bubbles have no other tap or long-press
-  behaviour.
+  time — tapping another moves it. A long press opens React / Reply (see
+  `.claude/specs/chat-reactions-replies.md`).
 
 A row's chunk header must be **inside the row's single root view**, not a
 sibling: an inverted list lays each cell's children out column-reverse, so a
@@ -507,7 +507,8 @@ Deployed with `npm run edge`.
 
 - Direct messages / any chat outside a game.
 - Pagination or infinite scroll beyond the most recent 100 messages.
-- Editing, deleting, or reacting to messages.
+- Editing or deleting messages. (Reactions and replies were added later — see
+  `.claude/specs/chat-reactions-replies.md`.)
 - Typing indicators and read receipts (the presence signal exists, but is not
   surfaced in the UI).
 - Attachments, images, emoji picker, link previews, rich text.

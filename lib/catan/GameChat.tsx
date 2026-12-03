@@ -13,13 +13,14 @@
 //   — and only its bottom edge moves for the keyboard.
 
 import { Ionicons } from '@expo/vector-icons'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
 	FlatList,
 	Pressable,
 	StyleSheet,
 	Text,
 	TextInput,
+	useWindowDimensions,
 	View,
 } from 'react-native'
 import Animated, {
@@ -34,10 +35,18 @@ import Animated, {
 	withTiming,
 } from 'react-native-reanimated'
 import { Avatar } from '../modules/Avatar'
+import { EmojiPicker } from '../modules/EmojiPicker'
+import { Modal } from '../modules/Modal'
 import { useGamesStore } from '../stores/useGamesStore'
 import type { Profile } from '../stores/useProfileStore'
 import { colors, font, radius, shadow, spacing, z } from '../theme'
-import { CHAT_MAX_CHARS, useChat, type ThreadMessage } from './chatContext'
+import {
+	CHAT_MAX_CHARS,
+	useChat,
+	type ChatMessage,
+	type ChatReaction,
+	type ThreadMessage,
+} from './chatContext'
 import { chunkHeaderLabel, sentAtLabel, startsTimeChunk } from './chatTime'
 
 // Translucent so the board stays faintly visible behind the conversation. The
@@ -70,6 +79,18 @@ const WAVE_RISE = 3
 
 // The tap-to-reveal send time expands and collapses rather than popping.
 const REVEAL_MS = 180
+
+// How long a jumped-to message (from a reply's quote) stays highlighted.
+const FLASH_MS = 1200
+
+// Long-press menu card: fixed so it can be placed above or below the bubble
+// without measuring it first.
+const MENU_HEIGHT = 2 * 44 + 2
+const MENU_WIDTH = 180
+const MENU_GAP = spacing.sm
+
+// Where a long-pressed bubble sits on screen, in window coordinates.
+type BubbleRect = { x: number; y: number; width: number; height: number }
 
 export function ChatButton({
 	anchorBottom,
@@ -149,8 +170,33 @@ export function ChatPanel({
 		discard,
 		typingIds,
 		noteTyping,
+		toggleReaction,
+		findMessage,
 	} = useChat()
 	const [draft, setDraft] = useState('')
+	// The message the composer is replying to, iMessage style.
+	const [replyTarget, setReplyingTo] = useState<ThreadMessage | null>(null)
+	// The long-pressed message and where its bubble is, while its menu is up.
+	const [menu, setMenu] = useState<{
+		message: ThreadMessage
+		rect: BubbleRect
+	} | null>(null)
+	// The message the emoji picker is reacting to.
+	const [reactingTo, setReactingTo] = useState<string | null>(null)
+	const inputRef = useRef<TextInput>(null)
+
+	// Closing drops any menu or picker. A reply target survives a close (like
+	// the draft) but only while it's in this thread — a game switch drops it.
+	useEffect(() => {
+		if (!open) {
+			setMenu(null)
+			setReactingTo(null)
+		}
+	}, [open])
+	const replyingTo =
+		replyTarget && thread?.some((m) => m.id === replyTarget.id)
+			? replyTarget
+			: null
 
 	// Spectators send into this thread but were never in a participant list, so
 	// their profiles aren't in the store's cache. Without this they'd all
@@ -201,8 +247,20 @@ export function ChatPanel({
 		noteTyping(false)
 		// A failure stays in the thread as a failed bubble with retry/remove,
 		// so the draft isn't restored.
-		send(text)
+		send(text, replyingTo?.id ?? null)
+		setReplyingTo(null)
 	}
+
+	function nameOf(uid: string): string {
+		return uid === meId ? 'You' : (profilesById[uid]?.username ?? 'Player')
+	}
+
+	const reactingMessage = reactingTo
+		? thread?.find((m) => m.id === reactingTo)
+		: undefined
+	const myReactions = reactingMessage
+		? reactingMessage.reactions.filter((r) => r.u === meId).map((r) => r.e)
+		: []
 
 	if (!open) return null
 
@@ -253,6 +311,13 @@ export function ChatPanel({
 						inverted={inverted}
 						onRetry={retry}
 						onDiscard={discard}
+						onLongPress={(message, rect) =>
+							setMenu({ message, rect })
+						}
+						onToggleReaction={toggleReaction}
+						onAddReaction={setReactingTo}
+						findMessage={findMessage}
+						nameOf={nameOf}
 						playerOrder={playerOrder}
 						profilesById={profilesById}
 						seatColors={seatColors}
@@ -264,7 +329,16 @@ export function ChatPanel({
 						profilesById={profilesById}
 					/>
 
+					{replyingTo && (
+						<ReplyBar
+							name={nameOf(replyingTo.sender)}
+							body={replyingTo.body}
+							onCancel={() => setReplyingTo(null)}
+						/>
+					)}
+
 					<ChatComposer
+						inputRef={inputRef}
 						draft={draft}
 						setDraft={onChangeDraft}
 						canSend={canSend}
@@ -272,6 +346,157 @@ export function ChatPanel({
 					/>
 				</View>
 			</Animated.View>
+
+			<MessageMenu
+				menu={menu}
+				mine={menu?.message.sender === meId}
+				onDismiss={() => setMenu(null)}
+				onReact={() => {
+					setReactingTo(menu!.message.id)
+					setMenu(null)
+				}}
+				onReply={() => {
+					setReplyingTo(menu!.message)
+					setMenu(null)
+					inputRef.current?.focus()
+				}}
+			/>
+
+			<EmojiPicker
+				visible={!!reactingMessage}
+				selected={myReactions}
+				onPick={(emoji) => {
+					if (reactingTo) toggleReaction(reactingTo, emoji)
+					setReactingTo(null)
+				}}
+				onDismiss={() => setReactingTo(null)}
+			/>
+		</View>
+	)
+}
+
+// iMessage's long-press: the pressed bubble lifts over a dim, with the menu
+// beside it — below if there's room, above otherwise — on the bubble's side.
+function MessageMenu({
+	menu,
+	mine,
+	onDismiss,
+	onReact,
+	onReply,
+}: {
+	menu: { message: ThreadMessage; rect: BubbleRect } | null
+	mine: boolean
+	onDismiss: () => void
+	onReact: () => void
+	onReply: () => void
+}) {
+	const { width, height } = useWindowDimensions()
+	if (!menu) return null
+	const { rect, message } = menu
+	const below = rect.y + rect.height + MENU_GAP + MENU_HEIGHT < height - 24
+	const top = below
+		? rect.y + rect.height + MENU_GAP
+		: Math.max(24, rect.y - MENU_GAP - MENU_HEIGHT)
+	const side = mine
+		? { right: Math.max(spacing.sm, width - rect.x - rect.width) }
+		: { left: Math.max(spacing.sm, rect.x) }
+
+	return (
+		<Modal
+			visible
+			onDismiss={onDismiss}
+			fullScreenContent
+			backdropStyle={styles.menuBackdrop}
+		>
+			<View
+				pointerEvents="none"
+				style={[
+					styles.bubble,
+					mine && styles.bubbleMine,
+					styles.menuPreview,
+					{
+						left: rect.x,
+						top: rect.y,
+						width: rect.width,
+						minHeight: rect.height,
+					},
+				]}
+			>
+				<Text style={mine ? styles.bubbleTextMine : styles.bubbleText}>
+					{message.body}
+				</Text>
+			</View>
+			<View style={[styles.menuCard, { top }, side]}>
+				<MenuItem
+					icon="happy-outline"
+					label="React"
+					onPress={onReact}
+				/>
+				<View style={styles.menuDivider} />
+				<MenuItem
+					icon="arrow-undo-outline"
+					label="Reply"
+					onPress={onReply}
+				/>
+			</View>
+		</Modal>
+	)
+}
+
+function MenuItem({
+	icon,
+	label,
+	onPress,
+}: {
+	icon: React.ComponentProps<typeof Ionicons>['name']
+	label: string
+	onPress: () => void
+}) {
+	return (
+		<Pressable
+			onPress={onPress}
+			style={({ pressed }) => [
+				styles.menuItem,
+				pressed && styles.menuItemPressed,
+			]}
+		>
+			<Text style={styles.menuLabel}>{label}</Text>
+			<Ionicons name={icon} size={18} color={colors.text} />
+		</Pressable>
+	)
+}
+
+// Pinned above the composer while replying: who and what, with a cancel.
+function ReplyBar({
+	name,
+	body,
+	onCancel,
+}: {
+	name: string
+	body: string
+	onCancel: () => void
+}) {
+	return (
+		<View style={styles.replyBar}>
+			<View style={styles.replyBarRail} />
+			<View style={styles.replyBarText}>
+				<Text style={styles.replyBarTitle}>Replying to {name}</Text>
+				<Text style={styles.replyBarBody} numberOfLines={1}>
+					{body}
+				</Text>
+			</View>
+			<Pressable
+				onPress={onCancel}
+				hitSlop={10}
+				accessibilityLabel="Cancel reply"
+				style={({ pressed }) => pressed && styles.pressed}
+			>
+				<Ionicons
+					name="close-circle"
+					size={20}
+					color={colors.textMuted}
+				/>
+			</Pressable>
 		</View>
 	)
 }
@@ -281,6 +506,11 @@ function ChatBody({
 	inverted,
 	onRetry,
 	onDiscard,
+	onLongPress,
+	onToggleReaction,
+	onAddReaction,
+	findMessage,
+	nameOf,
 	playerOrder,
 	profilesById,
 	seatColors,
@@ -290,6 +520,11 @@ function ChatBody({
 	inverted: ThreadMessage[]
 	onRetry: (id: string) => void
 	onDiscard: (id: string) => void
+	onLongPress: (message: ThreadMessage, rect: BubbleRect) => void
+	onToggleReaction: (messageId: string, emoji: string) => void
+	onAddReaction: (messageId: string) => void
+	findMessage: (id: string) => ChatMessage | undefined
+	nameOf: (uid: string) => string
 	playerOrder: string[]
 	profilesById: Record<string, Profile>
 	// Each seat's color, in seat order. Resolved once in `gameContext`
@@ -300,6 +535,40 @@ function ChatBody({
 	// The one message showing its exact send time. One at a time, so a tap
 	// elsewhere moves the detail rather than accumulating them.
 	const [revealedId, setRevealedId] = useState<string | null>(null)
+	// A message just jumped to from a reply's quote, briefly highlighted.
+	const [flashId, setFlashId] = useState<string | null>(null)
+	const listRef = useRef<FlatList<ThreadMessage>>(null)
+	const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+	useEffect(
+		() => () => {
+			if (flashTimer.current) clearTimeout(flashTimer.current)
+		},
+		[]
+	)
+
+	// iMessage's "N Replies" under a message, newest reply last.
+	const repliesTo = useMemo(() => {
+		const out = new Map<string, string[]>()
+		for (let i = inverted.length - 1; i >= 0; i -= 1) {
+			const parent = inverted[i].reply_to
+			if (!parent) continue
+			out.set(parent, [...(out.get(parent) ?? []), inverted[i].id])
+		}
+		return out
+	}, [inverted])
+
+	function jumpTo(id: string) {
+		const index = inverted.findIndex((m) => m.id === id)
+		if (index < 0) return
+		listRef.current?.scrollToIndex({
+			index,
+			animated: true,
+			viewPosition: 0.5,
+		})
+		setFlashId(id)
+		if (flashTimer.current) clearTimeout(flashTimer.current)
+		flashTimer.current = setTimeout(() => setFlashId(null), FLASH_MS)
+	}
 
 	if (loading) {
 		return (
@@ -319,25 +588,69 @@ function ChatBody({
 
 	return (
 		<FlatList
+			ref={listRef}
 			data={inverted}
 			inverted
 			keyExtractor={(m) => m.id}
 			style={styles.list}
 			contentContainerStyle={styles.listBody}
 			keyboardShouldPersistTaps="handled"
-			extraData={revealedId}
+			extraData={`${revealedId}|${flashId}`}
+			// Rows vary in height, so a jump past the rendered window lands
+			// near the target first and then settles on it.
+			onScrollToIndexFailed={(info) => {
+				listRef.current?.scrollToOffset({
+					offset: info.averageItemLength * info.index,
+					animated: false,
+				})
+				setTimeout(
+					() =>
+						listRef.current?.scrollToIndex({
+							index: info.index,
+							animated: true,
+							viewPosition: 0.5,
+						}),
+					60
+				)
+			}}
 			renderItem={({ item, index }) => {
 				// The list is reversed, so index + 1 is the chronologically
 				// previous message. A time chunk opens after a silence; a run
 				// opens where the sender changes or a new chunk starts.
 				const prev = inverted[index + 1]
 				const startsChunk = startsTimeChunk(prev, item)
+				const replies = repliesTo.get(item.id) ?? []
+				const parent = item.reply_to
+					? findMessage(item.reply_to)
+					: undefined
 				return (
 					<MessageRow
 						message={item}
 						startsChunk={startsChunk}
-						startsRun={startsChunk || prev?.sender !== item.sender}
+						// A reply's quote separates it like a new run does.
+						startsRun={
+							startsChunk ||
+							prev?.sender !== item.sender ||
+							!!item.reply_to
+						}
 						revealed={revealedId === item.id}
+						flashing={flashId === item.id}
+						parent={item.reply_to ? (parent ?? null) : undefined}
+						parentName={parent ? nameOf(parent.sender) : ''}
+						replyCount={replies.length}
+						onJumpToParent={() =>
+							item.reply_to && jumpTo(item.reply_to)
+						}
+						onJumpToReplies={() =>
+							replies.length &&
+							jumpTo(replies[replies.length - 1])
+						}
+						onLongPress={(rect) => onLongPress(item, rect)}
+						onToggleReaction={(emoji) =>
+							onToggleReaction(item.id, emoji)
+						}
+						onAddReaction={() => onAddReaction(item.id)}
+						nameOf={nameOf}
 						onRetry={() => onRetry(item.id)}
 						onDiscard={() => onDiscard(item.id)}
 						onToggleReveal={() =>
@@ -436,11 +749,13 @@ function WaveDot({ index }: { index: number }) {
 }
 
 function ChatComposer({
+	inputRef,
 	draft,
 	setDraft,
 	canSend,
 	onSend,
 }: {
+	inputRef: React.RefObject<TextInput | null>
 	draft: string
 	setDraft: (v: string) => void
 	canSend: boolean
@@ -449,6 +764,7 @@ function ChatComposer({
 	return (
 		<View style={styles.inputRow}>
 			<TextInput
+				ref={inputRef}
 				style={styles.input}
 				value={draft}
 				onChangeText={setDraft}
@@ -488,6 +804,16 @@ function MessageRow({
 	startsChunk,
 	startsRun,
 	revealed,
+	flashing,
+	parent,
+	parentName,
+	replyCount,
+	onJumpToParent,
+	onJumpToReplies,
+	onLongPress,
+	onToggleReaction,
+	onAddReaction,
+	nameOf,
 	onToggleReveal,
 	onRetry,
 	onDiscard,
@@ -505,6 +831,20 @@ function MessageRow({
 	startsRun: boolean
 	// Showing the send time under the bubble (toggled by a tap).
 	revealed: boolean
+	// Just jumped to from a reply's quote.
+	flashing: boolean
+	// What this message replies to: undefined when it isn't a reply, null
+	// while the parent is unknown (being fetched, or deleted).
+	parent: ChatMessage | null | undefined
+	parentName: string
+	// How many messages in the thread reply to this one.
+	replyCount: number
+	onJumpToParent: () => void
+	onJumpToReplies: () => void
+	onLongPress: (rect: BubbleRect) => void
+	onToggleReaction: (emoji: string) => void
+	onAddReaction: () => void
+	nameOf: (uid: string) => string
 	onToggleReveal: () => void
 	onRetry: () => void
 	onDiscard: () => void
@@ -519,6 +859,15 @@ function MessageRow({
 	const seat = playerOrder.indexOf(message.sender)
 	const name = profilesById[message.sender]?.username ?? 'Player'
 	const outgoing = message.outgoing
+	const bubbleRef = useRef<View>(null)
+
+	function longPress() {
+		// An unconfirmed send has no row to react or reply to yet.
+		if (outgoing) return
+		bubbleRef.current?.measureInWindow((x, y, width, height) =>
+			onLongPress({ x, y, width, height })
+		)
+	}
 
 	// A chunk header already separates the run from what's above it.
 	const gap = startsRun && !startsChunk && styles.rowGroupStart
@@ -557,15 +906,28 @@ function MessageRow({
 						)}
 					</View>
 				)}
+				{parent !== undefined && (
+					<ReplyQuote
+						parent={parent}
+						parentName={parentName}
+						replyMine={mine}
+						parentMine={parent?.sender === meId}
+						onPress={onJumpToParent}
+					/>
+				)}
 				<Pressable
+					ref={bubbleRef}
 					onPress={onToggleReveal}
+					onLongPress={longPress}
+					delayLongPress={350}
 					style={[
 						styles.bubble,
 						mine && styles.bubbleMine,
 						outgoing?.status === 'sending' && styles.bubbleSending,
 						outgoing?.status === 'failed' && styles.bubbleFailed,
+						flashing && styles.bubbleFlash,
 					]}
-					accessibilityHint="Shows when it was sent"
+					accessibilityHint="Tap for the send time; long-press to react or reply"
 				>
 					<Text
 						style={mine ? styles.bubbleTextMine : styles.bubbleText}
@@ -573,6 +935,29 @@ function MessageRow({
 						{message.body}
 					</Text>
 				</Pressable>
+				{message.reactions.length > 0 && (
+					<ReactionChips
+						reactions={message.reactions}
+						alignEnd={mine}
+						meId={meId}
+						nameOf={nameOf}
+						onToggle={onToggleReaction}
+						onAdd={onAddReaction}
+					/>
+				)}
+				{replyCount > 0 && (
+					<Pressable
+						onPress={onJumpToReplies}
+						hitSlop={6}
+						style={({ pressed }) => pressed && styles.pressed}
+					>
+						<Text style={styles.replyCount}>
+							{replyCount === 1
+								? '1 Reply'
+								: `${replyCount} Replies`}
+						</Text>
+					</Pressable>
+				)}
 				<Reveal open={revealed} alignEnd={mine}>
 					<Text style={styles.sentDetail}>
 						{sentAtLabel(message.created_at)}
@@ -593,6 +978,129 @@ function MessageRow({
 					</View>
 				)}
 			</View>
+		</View>
+	)
+}
+
+// iMessage's quoted original above a reply: a faded, smaller copy of the
+// message on its sender's side, with a rail curving down into the reply.
+// Tapping it jumps to the original.
+function ReplyQuote({
+	parent,
+	parentName,
+	replyMine,
+	parentMine,
+	onPress,
+}: {
+	parent: ChatMessage | null
+	parentName: string
+	replyMine: boolean
+	parentMine: boolean
+	onPress: () => void
+}) {
+	return (
+		<View style={[styles.quoteBlock, replyMine && styles.quoteBlockMine]}>
+			<Pressable
+				onPress={onPress}
+				disabled={!parent}
+				style={({ pressed }) => [
+					styles.quote,
+					parentMine ? styles.quoteSelfEnd : styles.quoteSelfStart,
+					pressed && styles.pressed,
+				]}
+				accessibilityLabel={
+					parent
+						? `Reply to ${parentName}: ${parent.body}`
+						: 'Reply to an earlier message'
+				}
+			>
+				{parent && !parentMine && (
+					<Text style={styles.quoteName}>{parentName}</Text>
+				)}
+				<Text style={styles.quoteText} numberOfLines={2}>
+					{parent ? parent.body : 'Earlier message'}
+				</Text>
+			</Pressable>
+			<View
+				style={[
+					styles.quoteRail,
+					replyMine ? styles.quoteRailMine : styles.quoteRailTheirs,
+				]}
+			/>
+		</View>
+	)
+}
+
+// Reactions grouped by emoji in the order each was first added, with a count;
+// the viewer's own are highlighted, and tapping a chip toggles theirs. The
+// trailing chip opens the picker for another.
+function ReactionChips({
+	reactions,
+	alignEnd,
+	meId,
+	nameOf,
+	onToggle,
+	onAdd,
+}: {
+	reactions: ChatReaction[]
+	alignEnd: boolean
+	meId: string | undefined
+	nameOf: (uid: string) => string
+	onToggle: (emoji: string) => void
+	onAdd: () => void
+}) {
+	const groups = useMemo(() => {
+		const out = new Map<string, string[]>()
+		for (const r of reactions) out.set(r.e, [...(out.get(r.e) ?? []), r.u])
+		return [...out.entries()]
+	}, [reactions])
+
+	return (
+		<View style={[styles.reactions, alignEnd && styles.reactionsEnd]}>
+			{groups.map(([emoji, users]) => {
+				const minePicked = !!meId && users.includes(meId)
+				return (
+					<Pressable
+						key={emoji}
+						onPress={() => onToggle(emoji)}
+						style={({ pressed }) => [
+							styles.reactionChip,
+							minePicked && styles.reactionChipMine,
+							pressed && styles.pressed,
+						]}
+						accessibilityLabel={`${emoji} from ${users
+							.map(nameOf)
+							.join(', ')}`}
+						accessibilityState={{ selected: minePicked }}
+					>
+						<Text style={styles.reactionEmoji}>{emoji}</Text>
+						<Text
+							style={[
+								styles.reactionCount,
+								minePicked && styles.reactionCountMine,
+							]}
+						>
+							{users.length}
+						</Text>
+					</Pressable>
+				)
+			})}
+			<Pressable
+				onPress={onAdd}
+				style={({ pressed }) => [
+					styles.reactionChip,
+					pressed && styles.pressed,
+				]}
+				accessibilityLabel="Add reaction"
+				hitSlop={4}
+			>
+				<Ionicons
+					name="happy-outline"
+					size={14}
+					color={colors.textSecondary}
+				/>
+				<Ionicons name="add" size={10} color={colors.textSecondary} />
+			</Pressable>
 		</View>
 	)
 }
@@ -929,6 +1437,175 @@ const styles = StyleSheet.create({
 	sendBtnDisabled: {
 		backgroundColor: colors.cardAlt,
 		boxShadow: 'none',
+	},
+	bubbleFlash: {
+		borderColor: colors.brand,
+		borderWidth: 2,
+	},
+	// --- Replies ---
+	quoteBlock: {
+		alignSelf: 'stretch',
+		alignItems: 'flex-start',
+	},
+	quoteBlockMine: {
+		alignItems: 'flex-end',
+	},
+	quote: {
+		maxWidth: '75%',
+		opacity: 0.55,
+		backgroundColor: colors.card,
+		borderWidth: 1,
+		borderColor: colors.border,
+		borderRadius: radius.md,
+		paddingHorizontal: spacing.sm,
+		paddingVertical: 3,
+	},
+	quoteSelfStart: {
+		alignSelf: 'flex-start',
+	},
+	quoteSelfEnd: {
+		alignSelf: 'flex-end',
+	},
+	quoteName: {
+		fontSize: font.xs,
+		fontWeight: '700',
+		color: colors.textSecondary,
+	},
+	quoteText: {
+		fontSize: font.sm,
+		color: colors.text,
+	},
+	// The hook from the quote into the reply's bubble: a short line down the
+	// reply's outer edge, curving in at the bottom.
+	quoteRail: {
+		width: spacing.md,
+		height: spacing.sm + 2,
+		borderColor: colors.textMuted,
+		borderBottomWidth: 1.5,
+		opacity: 0.6,
+	},
+	quoteRailTheirs: {
+		marginLeft: spacing.sm,
+		borderLeftWidth: 1.5,
+		borderBottomLeftRadius: radius.sm,
+	},
+	quoteRailMine: {
+		marginRight: spacing.sm,
+		borderRightWidth: 1.5,
+		borderBottomRightRadius: radius.sm,
+	},
+	replyCount: {
+		paddingTop: 2,
+		paddingHorizontal: spacing.xs,
+		fontSize: font.xs,
+		fontWeight: '600',
+		color: colors.accent,
+	},
+	replyBar: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: spacing.sm,
+		paddingHorizontal: spacing.md,
+		paddingVertical: spacing.xs,
+		borderTopWidth: 1,
+		borderTopColor: colors.border,
+		backgroundColor: PANEL_CHROME_BG,
+	},
+	replyBarRail: {
+		alignSelf: 'stretch',
+		width: 3,
+		borderRadius: 2,
+		backgroundColor: colors.accent,
+	},
+	replyBarText: {
+		flex: 1,
+	},
+	replyBarTitle: {
+		fontSize: font.xs,
+		fontWeight: '700',
+		color: colors.textSecondary,
+	},
+	replyBarBody: {
+		fontSize: font.sm,
+		color: colors.text,
+	},
+	// --- Reactions ---
+	reactions: {
+		flexDirection: 'row',
+		flexWrap: 'wrap',
+		gap: spacing.xs,
+		maxWidth: '85%',
+		// Tucked up under the bubble's edge, as most chat apps do.
+		marginTop: -spacing.xs,
+		paddingHorizontal: spacing.xs,
+	},
+	reactionsEnd: {
+		justifyContent: 'flex-end',
+	},
+	reactionChip: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 3,
+		minHeight: 24,
+		paddingHorizontal: 6,
+		borderRadius: 12,
+		backgroundColor: colors.card,
+		borderWidth: 1,
+		borderColor: colors.border,
+		boxShadow: shadow.bar,
+	},
+	reactionChipMine: {
+		borderColor: colors.accent,
+		backgroundColor: 'rgba(59, 127, 191, 0.14)',
+	},
+	reactionEmoji: {
+		fontSize: font.sm,
+	},
+	reactionCount: {
+		fontSize: font.xs,
+		fontWeight: '600',
+		color: colors.textSecondary,
+	},
+	reactionCountMine: {
+		color: colors.accent,
+	},
+	// --- Long-press menu ---
+	menuBackdrop: {
+		backgroundColor: 'rgba(0,0,0,0.35)',
+	},
+	menuPreview: {
+		position: 'absolute',
+		maxWidth: undefined,
+		boxShadow: shadow.overlay,
+	},
+	menuCard: {
+		position: 'absolute',
+		width: MENU_WIDTH,
+		height: MENU_HEIGHT,
+		backgroundColor: colors.card,
+		borderRadius: radius.md,
+		borderWidth: 1,
+		borderColor: colors.border,
+		overflow: 'hidden',
+		boxShadow: shadow.overlay,
+	},
+	menuItem: {
+		height: 44,
+		flexDirection: 'row',
+		alignItems: 'center',
+		justifyContent: 'space-between',
+		paddingHorizontal: spacing.md,
+	},
+	menuItemPressed: {
+		backgroundColor: colors.cardAlt,
+	},
+	menuLabel: {
+		fontSize: font.base,
+		color: colors.text,
+	},
+	menuDivider: {
+		height: 1,
+		backgroundColor: colors.border,
 	},
 	pressed: {
 		opacity: 0.7,

@@ -503,8 +503,16 @@ type GamesStore = {
 	// copy with the row when it arrives.
 	sendMessage: (
 		gameId: string,
-		body: string
+		body: string,
+		replyTo?: string | null
 	) => Promise<ActionResult & { id?: string }>
+	// Add or remove one of the caller's emoji reactions on a chat message.
+	reactMessage: (
+		gameId: string,
+		messageId: string,
+		emoji: string,
+		on: boolean
+	) => Promise<ActionResult>
 	// Finish your slot in a special build phase (5-6 player games). Pops you
 	// off the build queue; advances to the next builder or the next roll.
 	endSpecialBuild: (gameId: string) => Promise<ActionResult>
@@ -1056,15 +1064,34 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 		)
 	},
 
-	async sendMessage(gameId, body) {
+	async sendMessage(gameId, body, replyTo) {
 		const { error, data } = await callGameService(
-			{ action: 'send_message', game_id: gameId, body },
+			{
+				action: 'send_message',
+				game_id: gameId,
+				body,
+				...(replyTo ? { reply_to: replyTo } : {}),
+			},
 			"Couldn't send message"
 		)
 		return {
 			error,
 			id: typeof data.id === 'string' ? data.id : undefined,
 		}
+	},
+
+	async reactMessage(gameId, messageId, emoji, on) {
+		const { error } = await callGameService(
+			{
+				action: 'react_message',
+				game_id: gameId,
+				message_id: messageId,
+				emoji,
+				on,
+			},
+			"Couldn't react"
+		)
+		return { error }
 	},
 
 	async endSpecialBuild(gameId) {

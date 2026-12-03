@@ -209,6 +209,8 @@ export type Database = {
           created_at: string
           game_id: string
           id: string
+          reactions: Json
+          reply_to: string | null
           sender: string
         }
         Insert: {
@@ -216,6 +218,8 @@ export type Database = {
           created_at?: string
           game_id: string
           id?: string
+          reactions?: Json
+          reply_to?: string | null
           sender: string
         }
         Update: {
@@ -223,6 +227,8 @@ export type Database = {
           created_at?: string
           game_id?: string
           id?: string
+          reactions?: Json
+          reply_to?: string | null
           sender?: string
         }
         Relationships: [
@@ -231,6 +237,13 @@ export type Database = {
             columns: ["game_id"]
             isOneToOne: false
             referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_messages_reply_to_fkey"
+            columns: ["reply_to"]
+            isOneToOne: false
+            referencedRelation: "game_messages"
             referencedColumns: ["id"]
           },
           {
@@ -647,6 +660,15 @@ export type Database = {
       release_game_lock: {
         Args: { p_game_id: string; p_token: string }
         Returns: undefined
+      }
+      set_chat_reaction: {
+        Args: {
+          p_emoji: string
+          p_message_id: string
+          p_on: boolean
+          p_user_id: string
+        }
+        Returns: Json
       }
       unread_chat_games: {
         Args: never

@@ -110,6 +110,16 @@ type SendMessageBody = {
 	action: 'send_message'
 	game_id: string
 	body: string
+	// The message this one replies to; must be in the same game.
+	reply_to?: string | null
+}
+// Add (`on`) or remove one emoji reaction of the caller's on a message.
+type ReactMessageBody = {
+	action: 'react_message'
+	game_id: string
+	message_id: string
+	emoji: string
+	on: boolean
 }
 type EndSpecialBuildBody = { action: 'end_special_build'; game_id: string }
 // One setter per flag rather than four verbs: submitting and withdrawing share
@@ -345,6 +355,7 @@ type DeleteAccountBody = { action: 'delete_account' }
 type Body =
 	| HonkBody
 	| SendMessageBody
+	| ReactMessageBody
 	| ProposeGameBody
 	| RespondBody
 	| CancelRequestBody
@@ -7899,22 +7910,19 @@ async function isGameSpectator(
 	return participants.some((p) => friendIds.has(p))
 }
 
-async function handleSendMessage(
+// Chat is open to participants and to spectators the game admits (the
+// service-role mirror of the game_messages select policies). Deliberately not
+// loadGame: chat needs no game_state, and it stays open on completed games, so
+// there is no status precondition to check.
+async function loadChatGame(
 	admin: SupabaseClient,
 	me: string,
-	body: SendMessageBody
-): Promise<Response> {
-	if (typeof body.body !== 'string') return err(400, 'bad body')
-	const text = body.body.trim()
-	if (!text) return err(400, 'empty message')
-	if (text.length > CHAT_MAX_CHARS) return err(400, 'message too long')
-
-	// Deliberately not loadGame: chat needs no game_state, and it stays open on
-	// completed games, so there is no status precondition to check.
+	gameId: string
+): Promise<{ game: { id: string; participants: string[] } } | Response> {
 	const { data: game, error: gameErr } = await admin
 		.from('games')
 		.select('id, participants, config')
-		.eq('id', body.game_id)
+		.eq('id', gameId)
 		.maybeSingle()
 	if (gameErr) return err(500, gameErr.message)
 	if (!game) return err(404, 'game not found')
@@ -7931,17 +7939,101 @@ async function handleSendMessage(
 	) {
 		return err(403, 'not a participant')
 	}
+	return { game: { id: game.id as string, participants } }
+}
+
+async function handleSendMessage(
+	admin: SupabaseClient,
+	me: string,
+	body: SendMessageBody
+): Promise<Response> {
+	if (typeof body.body !== 'string') return err(400, 'bad body')
+	const text = body.body.trim()
+	if (!text) return err(400, 'empty message')
+	if (text.length > CHAT_MAX_CHARS) return err(400, 'message too long')
+	const replyTo = body.reply_to ?? null
+	if (replyTo !== null && typeof replyTo !== 'string')
+		return err(400, 'bad reply_to')
+
+	const loaded = await loadChatGame(admin, me, body.game_id)
+	if (loaded instanceof Response) return loaded
+	const { game } = loaded
+
+	if (replyTo !== null) {
+		const { data: parent, error: parentErr } = await admin
+			.from('game_messages')
+			.select('id')
+			.eq('id', replyTo)
+			.eq('game_id', game.id)
+			.maybeSingle()
+		if (parentErr) return err(500, parentErr.message)
+		if (!parent) return err(400, 'replied-to message not found')
+	}
 
 	const { data: inserted, error } = await admin
 		.from('game_messages')
-		.insert({ game_id: game.id, sender: me, body: text })
+		.insert({
+			game_id: game.id,
+			sender: me,
+			body: text,
+			reply_to: replyTo,
+		})
 		.select('id')
 		.single()
 	if (error) return err(500, error.message)
 
-	EdgeRuntime.waitUntil(notifyChat(admin, game.id, participants, me, text))
+	EdgeRuntime.waitUntil(
+		notifyChat(admin, game.id, game.participants, me, text)
+	)
 
 	return json({ ok: true, id: inserted.id })
+}
+
+// Reactions are exactly one emoji (RGI: flags and keycaps included, plain text
+// not). The client picker only offers such strings (lib/modules/emojiData.ts).
+const CHAT_REACTION_MAX_CHARS = 16
+const SINGLE_EMOJI = new RegExp('^\\p{RGI_Emoji}$', 'v')
+
+// No push: a reaction is a glance, not a message (the badge doesn't count it
+// either). The row's UPDATE reaches open panels over realtime.
+async function handleReactMessage(
+	admin: SupabaseClient,
+	me: string,
+	body: ReactMessageBody
+): Promise<Response> {
+	if (typeof body.message_id !== 'string') return err(400, 'bad message_id')
+	if (typeof body.on !== 'boolean') return err(400, 'bad on')
+	const emoji = typeof body.emoji === 'string' ? body.emoji.trim() : ''
+	if (
+		!emoji ||
+		emoji.length > CHAT_REACTION_MAX_CHARS ||
+		!SINGLE_EMOJI.test(emoji)
+	)
+		return err(400, 'bad emoji')
+
+	const loaded = await loadChatGame(admin, me, body.game_id)
+	if (loaded instanceof Response) return loaded
+
+	const { data: msg, error: msgErr } = await admin
+		.from('game_messages')
+		.select('id')
+		.eq('id', body.message_id)
+		.eq('game_id', loaded.game.id)
+		.maybeSingle()
+	if (msgErr) return err(500, msgErr.message)
+	if (!msg) return err(404, 'message not found')
+
+	// One atomic UPDATE (see the migration), so concurrent reactors can't
+	// overwrite each other.
+	const { data: reactions, error } = await admin.rpc('set_chat_reaction', {
+		p_message_id: body.message_id,
+		p_user_id: me,
+		p_emoji: emoji,
+		p_on: body.on,
+	})
+	if (error) return err(500, error.message)
+
+	return json({ ok: true, reactions })
 }
 
 // Everyone in the game except the sender and anyone whose read cursor says they
@@ -12093,6 +12185,7 @@ const GAME_LOCK_WAIT_MS = 5_000
 const TIMEOUT_NEUTRAL_ACTIONS = new Set<string>([
 	'honk',
 	'send_message',
+	'react_message',
 	'voluntary_discard',
 	// Legacy wire name for the same action.
 	'avarice_discard',
@@ -12137,6 +12230,8 @@ function dispatch(
 			return handleHonk(admin, me, body)
 		case 'send_message':
 			return handleSendMessage(admin, me, body)
+		case 'react_message':
+			return handleReactMessage(admin, me, body)
 		case 'end_special_build':
 			return handleEndSpecialBuild(admin, me, body)
 		case 'build_road':
