@@ -96,7 +96,13 @@ type ConfirmRollBody = {
 	which?: 0 | 1
 }
 type RerollDiceBody = { action: 'reroll_dice'; game_id: string }
-type EndTurnBody = { action: 'end_turn'; game_id: string }
+type EndTurnBody = {
+	action: 'end_turn'
+	game_id: string
+	// Set by clients that re-queue a reclaimed batch on undo; older ones would
+	// lose those moves, so only they opt in to folding it into the snapshot.
+	with_batch?: unknown
+}
 type UndoEndTurnBody = { action: 'undo_end_turn'; game_id: string }
 type HonkBody = { action: 'honk'; game_id: string }
 type SendMessageBody = {
@@ -1906,6 +1912,25 @@ type EndTurnUndo = {
 	// at exactly this index, and undo removes that one element (keeping any
 	// move-neutral event that landed in the window after it).
 	eventsLen: number
+	// The turn's final batch, flushed just ahead of this end_turn — undone with
+	// it and handed back to the client's queue. Absent for older clients.
+	batch?: TurnBatchUndo
+}
+
+// What a main-phase `batch` changed, kept on `game_states.turn_batch_undo` until
+// the same seat ends the turn (folded into `EndTurnUndo.batch`) or anything else
+// moves (cleared in `serve`). Consecutive batches merge: earliest values win.
+// Undoable actions only ever touch the acting seat's `PlayerState`, so just that
+// entry is kept — an opponent's voluntary discard meanwhile survives the undo.
+type TurnBatchUndo = {
+	by: number
+	round: number
+	prevPlayer: PlayerState
+	// Pre-batch values of the other `game_states` columns the batch changed.
+	prevColumns: Record<string, unknown>
+	// games.events length before the first batch's events.
+	eventsLen: number
+	actions: LocalAction[]
 }
 
 function vertexStateOf(state: GameState, v: Vertex): VertexState {
@@ -2805,7 +2830,8 @@ function isValidBuildSettlementVertex(
 ): boolean {
 	if (!canBuildMoreSettlements(state, playerIdx)) return false
 	if (vertexStateOf(state, vertex).occupied) {
-		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex)) return false
+		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex))
+			return false
 	}
 	for (const n of boardFor(state.variant).neighborVertices[vertex]) {
 		if (vertexStateOf(state, n).occupied) return false
@@ -6907,13 +6933,14 @@ async function handleClearTimeout(
 // `serve`'s post-action hook under the lease. See `.claude/specs/end-turn-undo.md`.
 async function clearEndTurnUndo(
 	admin: SupabaseClient,
-	gameId: string
+	gameId: string,
+	column: 'end_turn_undo' | 'turn_batch_undo' = 'end_turn_undo'
 ): Promise<void> {
 	const { error } = await admin
 		.from('game_states')
-		.update({ end_turn_undo: null })
+		.update({ [column]: null })
 		.eq('game_id', gameId)
-		.not('end_turn_undo', 'is', null)
+		.not(column, 'is', null)
 	if (error) console.error('[undo] clear failed', gameId, error.message)
 }
 
@@ -7968,6 +7995,11 @@ async function handleEndTurn(
 		prevRound: state.round,
 		eventsLen: (game.events ?? []).length,
 	}
+	if (body.with_batch === true) {
+		const batch = await loadTurnBatchUndo(admin, game.id)
+		if (batch && batch.by === meIdx && batch.round === state.round)
+			undo.batch = batch
+	}
 
 	const { error: stateErr } = await admin
 		.from('game_states')
@@ -7977,6 +8009,7 @@ async function handleEndTurn(
 			round: nextRound,
 			current_turn: nextTurn,
 			end_turn_undo: undo,
+			turn_batch_undo: null,
 		})
 		.eq('game_id', game.id)
 	if (stateErr) return err(500, 'could not update state')
@@ -8040,15 +8073,18 @@ async function handleUndoEndTurn(
 	if (undo.by !== meIdx) return err(403, 'not your end turn to undo')
 
 	// Only the ending seat changed while the window was open (any other move
-	// would have cleared the snapshot), so restore just that seat.
+	// would have cleared the snapshot), so restore just that seat. With a batch,
+	// rewind past it too: the client re-queues its actions.
+	const batch = undo.batch
 	const players = state.players.map((p, i) =>
-		i === meIdx ? undo.prevPlayer : p
+		i === meIdx ? (batch?.prevPlayer ?? undo.prevPlayer) : p
 	)
 
 	const { error: stateErr } = await admin
 		.from('game_states')
 		.update({
 			phase: undo.prevPhase,
+			...batch?.prevColumns,
 			players,
 			round: undo.prevRound,
 			current_turn: meIdx,
@@ -8061,12 +8097,13 @@ async function handleUndoEndTurn(
 	// (the length just before the push). A move-neutral event that landed in the
 	// window (a honk, an avarice discard) sits after it and is kept, so the log
 	// stays consistent with the state those actions also changed.
+	// The batch's events sit directly before it.
 	const ev = game.events ?? []
 	const { error: gameErr } = await admin
 		.from('games')
 		.update({
 			events: [
-				...ev.slice(0, undo.eventsLen),
+				...ev.slice(0, batch?.eventsLen ?? undo.eventsLen),
 				...ev.slice(undo.eventsLen + 1),
 			],
 		})
@@ -8763,7 +8800,8 @@ function applyBuildCity(
 	// A caravaner may upgrade their own co-located settlement in place; it stays
 	// in the side-map. Everyone else upgrades a base settlement.
 	const cv = state.caravanVertices?.[vertex]
-	const isCaravanUpgrade = cv?.player === meIdx && cv.building === 'settlement'
+	const isCaravanUpgrade =
+		cv?.player === meIdx && cv.building === 'settlement'
 	const next: GameState = isCaravanUpgrade
 		? {
 				...state,
@@ -8909,7 +8947,9 @@ function applyBuildObelisk(
 			},
 		},
 		players: state.players.map((p, i) =>
-			i === meIdx ? { ...p, resources: deductHand(p.resources, discard) } : p
+			i === meIdx
+				? { ...p, resources: deductHand(p.resources, discard) }
+				: p
 		),
 	}
 	return finish(
@@ -9607,16 +9647,89 @@ async function commitLocalActions(
 		folded.state.phase.kind === 'game_over'
 			? findWinner(folded.state)
 			: null
+	const stateUpdate = changedStateColumns(state, folded.state)
+	// Only a flushed queue (`batch`) records — the single-action entry points
+	// come from older bundles that never re-queue.
+	if (batchId) {
+		stateUpdate.turn_batch_undo =
+			winner === null &&
+			state.phase.kind === 'main' &&
+			state.currentTurn === meIdx
+				? await nextTurnBatchUndo(
+						admin,
+						game,
+						state,
+						meIdx,
+						stateUpdate,
+						actions
+					)
+				: null
+	}
 	const commitErr = await commitActionWrite(
 		admin,
 		game,
-		changedStateColumns(state, folded.state),
+		stateUpdate,
 		folded.events,
 		winner,
 		folded.state
 	)
 	if (commitErr) return commitErr
 	return json({ ok: true })
+}
+
+// game_states column → the pre-batch value, for each column a batch can change
+// (bar `players`, kept per seat). Null rather than undefined so an absent
+// optional column is written back as absent rather than dropped from the JSON.
+function stateColumnValue(state: GameState, column: string): unknown {
+	const values: Record<string, unknown> = {
+		vertices: state.vertices,
+		edges: state.edges,
+		phase: state.phase,
+		fence_tokens: state.fenceTokens,
+		caravan_vertices: state.caravanVertices,
+		caravan_edges: state.caravanEdges,
+		longest_road: state.longestRoad,
+		largest_army: state.largestArmy,
+	}
+	return values[column] ?? null
+}
+
+async function loadTurnBatchUndo(
+	admin: SupabaseClient,
+	gameId: string
+): Promise<TurnBatchUndo | null> {
+	const { data } = await admin
+		.from('game_states')
+		.select('turn_batch_undo')
+		.eq('game_id', gameId)
+		.maybeSingle()
+	return (data?.turn_batch_undo as TurnBatchUndo | null) ?? null
+}
+
+// This batch's reversal record, merged onto an earlier batch from the same turn.
+async function nextTurnBatchUndo(
+	admin: SupabaseClient,
+	game: GameRow,
+	state: GameState,
+	meIdx: number,
+	stateUpdate: Record<string, unknown>,
+	actions: LocalAction[]
+): Promise<TurnBatchUndo> {
+	const prev = await loadTurnBatchUndo(admin, game.id)
+	const earlier =
+		prev && prev.by === meIdx && prev.round === state.round ? prev : null
+	const prevColumns: Record<string, unknown> = {}
+	for (const column of Object.keys(stateUpdate))
+		if (column !== 'players')
+			prevColumns[column] = stateColumnValue(state, column)
+	return {
+		by: meIdx,
+		round: state.round,
+		prevPlayer: earlier?.prevPlayer ?? state.players[meIdx],
+		prevColumns: { ...prevColumns, ...earlier?.prevColumns },
+		eventsLen: earlier?.eventsLen ?? (game.events ?? []).length,
+		actions: [...(earlier?.actions ?? []), ...actions],
+	}
 }
 
 function stampBatchId(
@@ -11429,7 +11542,12 @@ async function handleMonkKeep(
 	})
 	const nextPhase: Phase = state.phase.resume
 	const events: unknown[] = [
-		{ kind: 'monk_kept', player: meIdx, keep, at: new Date().toISOString() },
+		{
+			kind: 'monk_kept',
+			player: meIdx,
+			keep,
+			at: new Date().toISOString(),
+		},
 	]
 	const { players: finalPlayers, phase: finalPhase } =
 		await resumeAfterReaction(state, nextPlayers, nextPhase, events)
@@ -11546,7 +11664,13 @@ async function handleSlotBuildChoice(
 				},
 			},
 		}
-		events.push({ kind: 'city_built', player: meIdx, vertex, free: true, at })
+		events.push({
+			kind: 'city_built',
+			player: meIdx,
+			vertex,
+			free: true,
+			at,
+		})
 	} else if (item === 'dev_card') {
 		if (state.devDeck.length === 0) return err(400, 'deck is empty')
 		const card = state.devDeck[0]
@@ -11818,6 +11942,12 @@ serve(async (req) => {
 						body.action !== 'undo_end_turn'
 					)
 						await clearEndTurnUndo(admin, gameId)
+					// A pending turn batch survives only into the same seat's
+					// next batch or end_turn — both of which write it themselves.
+					// Anything between (a dev buy, a roll) isn't in it, and
+					// restoring past that would revert it.
+					if (body.action !== 'batch' && body.action !== 'end_turn')
+						await clearEndTurnUndo(admin, gameId, 'turn_batch_undo')
 					await runAutopilot(admin, gameId)
 					await refreshDeadline(admin, gameId, me)
 				}

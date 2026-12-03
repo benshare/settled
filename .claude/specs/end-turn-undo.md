@@ -111,6 +111,26 @@ serverState.endTurnUndo.by === meIdx && !isSpectator`, and `onUndoEndTurn`
   otherwise; the two never coincide (the ending seat has no queue). The phase
   button is left disabled, not replaced.
 
+## Taking back the turn's moves too
+
+Undoing an end turn also rewinds the queue flushed with it, and hands those
+moves back to the client's queue so they can be undone one by one.
+
+- A `batch` from the seat holding a `main` turn writes
+  `game_states.turn_batch_undo`: that seat's pre-batch `PlayerState`, the
+  pre-batch values of the other columns it changed, the pre-batch events length
+  and the actions. Consecutive batches in one turn merge (earliest values win).
+  Any other move clears it (`serve`'s hook), so it only ever covers the batch(es)
+  directly before `end_turn` — never past a barrier like a dev buy or roll.
+- `end_turn` with `with_batch: true` (only clients that re-queue send it) folds
+  it into `EndTurnUndo.batch` and clears the column. `undo_end_turn` restores the
+  pre-batch values and also removes the batch's events.
+- The client re-queues via `GameDraft.restore`, applied only once the row shows
+  the turn reclaimed — folded any sooner, the queue would fail against the ended
+  turn and be cut.
+- Only the acting seat's `PlayerState` is restored (undoable actions touch no
+  other seat), so an opponent's voluntary discard in the window survives.
+
 ## Autopilot / timeout
 
 A forfeited/timed-out seat's `end_turn` goes through `handleEndTurn` and writes a

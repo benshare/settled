@@ -76,8 +76,14 @@ export function BuildLayer({
 	// Special build phase: the queue head — not current_turn — is the builder.
 	const inSpecialBuild =
 		state.phase.kind === 'special_build' && state.phase.queue[0] === meIdx
+	// Slot jockey's free build: a road, settlement or city, paid by nobody.
+	const inSlotBuild =
+		state.phase.kind === 'slot_build' && state.phase.owner === meIdx
 	if (tool === 'explorer_road' || tool === 'haunt_spot') {
 		if (!inPostPlacement) return null
+	} else if (inSlotBuild) {
+		if (tool !== 'road' && tool !== 'settlement' && tool !== 'city')
+			return null
 	} else if (tool === 'road') {
 		// Road Building dev card places free roads outside the main phase.
 		if (!inMain && !inRoadBuilding && !inSpecialBuild) return null
@@ -134,7 +140,7 @@ export function BuildLayer({
 		// Free roads (explorer, Road Building) ignore the hand; a paid road is
 		// narrowed to what the player can cover — which for a fencer short of
 		// Wood + Brick is just the upgrade on their own fences.
-		const free = tool === 'explorer_road' || inRoadBuilding
+		const free = tool === 'explorer_road' || inRoadBuilding || inSlotBuild
 		const valids =
 			tool === 'fence'
 				? validBuildFenceEdges(state, meIdx)

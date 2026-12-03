@@ -177,6 +177,8 @@ app/game/[id].tsx
   `StatusBanner`) and the `MainLoopBar` / `SpecialBuildBar` arrow (classic),
   shown to the seat that just ended their turn until the next player acts; the
   phase button just sits disabled meanwhile, like it would for anyone waiting.
+  The moves flushed with the end turn come back as `draft.restore`, joining the
+  queue only once the row shows the turn reclaimed.
   See `.claude/specs/end-turn-undo.md`.
 - **An undoable action never leaves the device when it is taken.** Tapping a
   build spot appends to the queue; every action that _isn't_ undoable is a

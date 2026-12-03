@@ -467,6 +467,26 @@ function useGameScreenState(gameId: string) {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [draftGameId, storedDraft === undefined, queueAnchor])
 
+	// Moves an undone end turn handed back rejoin the queue once the row shows
+	// the turn reclaimed, or are dropped if the turn has moved on regardless.
+	const restore = draft.restore
+	useEffect(() => {
+		if (!restore || !serverState) return
+		const reclaimed =
+			serverState.round === restore.round &&
+			serverState.currentTurn === meIdx &&
+			serverState.phase.kind === 'main'
+		const gone =
+			serverState.round > restore.round && !serverState.endTurnUndo
+		if (!reclaimed && !gone) return
+		updateDraft((d) => ({
+			...d,
+			queue: reclaimed ? [...restore.actions, ...d.queue] : d.queue,
+			queueAnchor,
+			restore: null,
+		}))
+	}, [restore, serverState, meIdx, queueAnchor, updateDraft])
+
 	// VP is recomputed from the projection rather than taken from `useGame()`,
 	// whose arrays are derived from the server row — a queued city has to move
 	// the score, or the win cue below could never fire.
@@ -1522,13 +1542,20 @@ function useGameScreenState(gameId: string) {
 
 	// Nothing to flush — this seat's queue is empty once it has ended its turn,
 	// and the undo is a plain server round-trip that hands the floor back. The
-	// server refuses it if the next player already acted.
+	// server refuses it if the next player already acted. The server also
+	// rewinds the batch flushed with the end turn; its moves come back to the
+	// queue (via `restore`) so they can be undone one by one.
 	async function onUndoEndTurn() {
 		if (!game) return
+		const batch = endTurnUndo?.batch
 		setSubmitting(true)
 		const res = await undoEndTurn(game.id)
 		setSubmitting(false)
-		if (res.error) notify("Couldn't undo end turn", res.error)
+		if (res.error) {
+			notify("Couldn't undo end turn", res.error)
+			return
+		}
+		if (batch) updateDraft((d) => ({ ...d, restore: batch }))
 	}
 
 	async function onHonk() {

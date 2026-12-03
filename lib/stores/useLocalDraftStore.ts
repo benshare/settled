@@ -32,6 +32,10 @@ export type GameDraft = {
 	pickLast: string | null
 	// The `placementKey` the placement draft was made under.
 	placementAnchor: string | null
+	// Moves an undone end turn handed back, waiting for the row to show the
+	// turn reclaimed before they rejoin `queue` (folded any sooner, they'd fail
+	// against the ended turn and be cut). Dropped if `round` has moved on.
+	restore: { round: number; actions: LocalAction[] } | null
 }
 
 export const EMPTY_DRAFT: GameDraft = {
@@ -41,6 +45,7 @@ export const EMPTY_DRAFT: GameDraft = {
 	placement: [],
 	pickLast: null,
 	placementAnchor: null,
+	restore: null,
 }
 
 type LocalDraftStore = {
@@ -129,7 +134,8 @@ function isEmpty(draft: GameDraft): boolean {
 	return (
 		draft.queue.length === 0 &&
 		draft.inFlight.length === 0 &&
-		draft.placement.length === 0
+		draft.placement.length === 0 &&
+		draft.restore === null
 	)
 }
 

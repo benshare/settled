@@ -796,7 +796,10 @@ export type GameState = {
 	// their own placement reachability consult these side-maps. Sparse — absent
 	// when no caravaner plays. See `.claude/specs/catan-bonuses-set-4.md`.
 	caravanVertices?: Partial<
-		Record<Vertex, { player: number; building: VertexBuilding; placedTurn: number }>
+		Record<
+			Vertex,
+			{ player: number; building: VertexBuilding; placedTurn: number }
+		>
 	>
 	caravanEdges?: Partial<Record<Edge, { player: number; placedTurn: number }>>
 	config: GameConfig
@@ -837,6 +840,9 @@ export type EndTurnUndo = {
 	prevPhase: Phase
 	prevRound: number
 	eventsLen: number
+	// The turn's last batch, undone along with the end turn; the client
+	// re-queues `actions`. The rest is server-only reversal payload.
+	batch?: { round: number; actions: LocalAction[] }
 }
 
 // Actions the client holds in its **local queue** instead of sending when they

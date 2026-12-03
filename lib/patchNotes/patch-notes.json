@@ -146,5 +146,13 @@
 			"In a two-player game, Monopoly always takes every matching card from your opponent, even with the Monopoly limit turned on.",
 			"Year of Plenty and the Veteran's knight tap now use the same compact resource picker."
 		]
+	},
+	{
+		"id": "2026-12-03.1",
+		"notes": [
+			"After undoing an end turn, you can keep undoing the moves you made before ending it.",
+			"Slot Jockey's free build can now be placed on the board, including cities.",
+			"Trade offers now go to everyone unless you pick specific players — tap names to narrow who sees it."
+		]
 	}
 ]

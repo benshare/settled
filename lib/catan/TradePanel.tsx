@@ -75,12 +75,13 @@ export function TradePanel({
 	const { height } = useWindowDimensions()
 	const [give, setGive] = useState<ResourceHand>(emptyHand)
 	const [receive, setReceive] = useState<ResourceHand>(emptyHand)
-	const [addressed, setAddressed] = useState<number[]>(() =>
-		playerOrder.map((_, i) => i).filter((i) => i !== meIdx)
-	)
+	// Opt-in: nobody picked means the offer goes to everyone, and each tap
+	// narrows it to the players picked.
+	const [addressed, setAddressed] = useState<number[]>([])
 
 	const otherIndices = playerOrder.map((_, i) => i).filter((i) => i !== meIdx)
-	const allSelected = addressed.length === otherIndices.length
+	const everyone =
+		addressed.length === 0 || addressed.length === otherIndices.length
 
 	// Empty under a Curse of Provinciality variant that closes the bank outright
 	// (`bankAccess: 'none'`, no size uses it today) — the one case the button
@@ -115,7 +116,7 @@ export function TradePanel({
 
 	const shapeValid =
 		isValidTradeShape(give, receive) && canAfford(myHand, give)
-	const canPropose = shapeValid && addressed.length > 0
+	const canPropose = shapeValid
 	// The composer imposes no bank constraint of its own — a player trade has
 	// no ratio, so nothing is disabled to keep the proposal bank-legal. The
 	// button simply lights up when the proposal happens to be payable.
@@ -123,7 +124,7 @@ export function TradePanel({
 		shapeValid && bankPartitionFor(state, meIdx, give, receive) !== null
 
 	function send() {
-		onSend(give, receive, allSelected ? [] : [...addressed])
+		onSend(give, receive, everyone ? [] : [...addressed])
 	}
 
 	const giveSourceDisabled = RESOURCES.filter((r) => receive[r] > 0)
@@ -178,6 +179,11 @@ export function TradePanel({
 			</ScrollView>
 
 			<View style={styles.chipRow}>
+				<PlayerChip
+					label="Everyone"
+					active={addressed.length === 0}
+					onPress={() => setAddressed([])}
+				/>
 				{otherIndices.map((i) => {
 					const profile = profilesById[playerOrder[i]]
 					return (

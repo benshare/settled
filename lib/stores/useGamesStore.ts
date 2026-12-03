@@ -1031,7 +1031,7 @@ export const useGamesStore = create<GamesStore>((set, get) => ({
 
 	async endTurn(gameId) {
 		return callGameService(
-			{ action: 'end_turn', game_id: gameId },
+			{ action: 'end_turn', game_id: gameId, with_batch: true },
 			"Couldn't end turn"
 		)
 	},
