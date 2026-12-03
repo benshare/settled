@@ -166,5 +166,11 @@
 		"notes": [
 			"You can now revisit all past updates any time from Account → About → What's new."
 		]
+	},
+	{
+		"id": "2026-12-03.4",
+		"notes": [
+			"The Obelisk build button now shows just its icon, without a label."
+		]
 	}
 ]

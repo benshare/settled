@@ -485,14 +485,6 @@ function ObeliskButton({
 				size={20}
 				color={interactive ? colors.white : colors.textMuted}
 			/>
-			<Text
-				style={[
-					styles.carpenterCostLabel,
-					!interactive && { color: colors.textMuted },
-				]}
-			>
-				Obelisk
-			</Text>
 			{active && (
 				<View style={styles.cancelBadge}>
 					<Ionicons name="close" size={12} color={colors.white} />
