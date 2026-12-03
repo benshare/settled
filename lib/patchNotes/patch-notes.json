@@ -219,5 +219,11 @@
 	{
 		"id": "2026-12-03.12",
 		"notes": ["Opening chat no longer crashes the app."]
+	},
+	{
+		"id": "2026-12-03.13",
+		"notes": [
+			"Long-press and drag your active games to reorder them. New games start at the top."
+		]
 	}
 ]

@@ -31,6 +31,10 @@ Which active games hold chat from someone else past the viewer's read cursor, fr
 
 The local action queue and the placement draft, per game, written through to `authStorage` (SecureStore / localStorage) under a user-scoped key. It is registered for auto-load only to learn the user id and to clear on sign out — `loadForUser` loads nothing, and each game is read back lazily when its screen attaches (`hydrate`), which waits for the user id — a cold-start deep link mounts the game screen before the registry runs. An action taken before the read returns wins over the disk. Empty drafts delete their key. See `.claude/specs/queue-flush-and-persist.md`.
 
+### `useGameOrderStore` is the player's drag order for Active games
+
+Device-local like the drafts (not synced across devices). Ids absent from the stored order — any game started since the last drag — sort to the top, which is what puts a new game first; a drag rewrites the order from the current list, so ended games fall out.
+
 ### Adding an auto-loaded store
 
 1. Create `useMyStore.ts` with a zustand store, a `loadForUser(userId)` action and a `clear()` action.

@@ -1,6 +1,10 @@
 import { useAuth } from '@/lib/auth'
 import { Avatar } from '@/lib/modules/Avatar'
 import { useChatUnreadStore } from '@/lib/stores/useChatUnreadStore'
+import {
+	applyGameOrder,
+	useGameOrderStore,
+} from '@/lib/stores/useGameOrderStore'
 import { useGameStatesStore } from '@/lib/stores/useGameStatesStore'
 import {
 	describePendingRequest,
@@ -18,16 +22,17 @@ import { useTheme } from '@/lib/ThemeContext'
 import { ColorScheme, font, radius, spacing } from '@/lib/theme'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
 	ActivityIndicator,
 	Pressable,
-	ScrollView,
 	StyleSheet,
 	Text,
 	View,
 } from 'react-native'
+import Animated, { useAnimatedRef } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import Sortable, { type SortableGridRenderItem } from 'react-native-sortables'
 
 const TURN_BADGE_SIZE = 10
 const INDICATOR_ICON_SIZE = 16
@@ -45,7 +50,28 @@ export default function GamesScreen() {
 	const unseenDeclineIds = useGamesStore((s) => s.unseenDeclineIds)
 	const pinnedGames = useGamesStore((s) => s.pinnedGames)
 	const profilesById = useGamesStore((s) => s.profilesById)
+	const gameOrder = useGameOrderStore((s) => s.order)
+	const setGameOrder = useGameOrderStore((s) => s.setOrder)
 	const [historyOpen, setHistoryOpen] = useState(false)
+	const scrollRef = useAnimatedRef<Animated.ScrollView>()
+
+	const orderedActive = useMemo(
+		() => applyGameOrder(activeGames ?? [], gameOrder),
+		[activeGames, gameOrder]
+	)
+
+	const renderActiveGame = useCallback<SortableGridRenderItem<Game>>(
+		({ item }) => (
+			<GameRow
+				game={item}
+				profilesById={profilesById}
+				meId={user?.id}
+				sortable
+				onPress={() => router.push(`/game/${item.id}`)}
+			/>
+		),
+		[profilesById, user?.id, router]
+	)
 
 	// Invites I still owe an answer sit unheaded at the very top — they're the
 	// only thing on this screen asking for an action outside a game. The rest
@@ -119,7 +145,10 @@ export default function GamesScreen() {
 
 	return (
 		<SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-			<ScrollView contentContainerStyle={styles.container}>
+			<Animated.ScrollView
+				ref={scrollRef}
+				contentContainerStyle={styles.container}
+			>
 				<View style={styles.header}>
 					<Text style={styles.title}>Games</Text>
 					<Pressable
@@ -170,15 +199,19 @@ export default function GamesScreen() {
 								onPress={() => router.push(`/game/${g.id}`)}
 							/>
 						))}
-						{(activeGames ?? []).map((g) => (
-							<GameRow
-								key={g.id}
-								game={g}
-								profilesById={profilesById}
-								meId={user?.id}
-								onPress={() => router.push(`/game/${g.id}`)}
-							/>
-						))}
+						{/* Long-press to drag. Unseen results stay pinned above:
+						    they leave the list once opened. */}
+						<Sortable.Grid
+							columns={1}
+							data={orderedActive}
+							keyExtractor={(g) => g.id}
+							renderItem={renderActiveGame}
+							rowGap={spacing.sm}
+							scrollableRef={scrollRef}
+							onDragEnd={({ data }) =>
+								setGameOrder(data.map((g) => g.id))
+							}
+						/>
 					</View>
 				)}
 
@@ -282,7 +315,7 @@ export default function GamesScreen() {
 						No games yet. Tap + to start one.
 					</Text>
 				)}
-			</ScrollView>
+			</Animated.ScrollView>
 		</SafeAreaView>
 	)
 }
@@ -338,11 +371,15 @@ function GameRow({
 	game,
 	profilesById,
 	meId,
+	sortable,
 	onPress,
 }: {
 	game: Game
 	profilesById: Record<string, Profile>
 	meId: string | undefined
+	// Inside a Sortable.Grid a Pressable would also fire on releasing a drag,
+	// so the tap goes through the library's own touchable instead.
+	sortable?: boolean
 	onPress: () => void
 }) {
 	const { colors } = useTheme()
@@ -360,11 +397,8 @@ function GameRow({
 	const unreadChat = useChatUnreadStore((s) => !!s.unread[game.id])
 	const finished = isFinished(game.status)
 
-	return (
-		<Pressable
-			onPress={onPress}
-			style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-		>
+	const content = (
+		<>
 			<Ionicons
 				name="game-controller-outline"
 				size={24}
@@ -402,6 +436,19 @@ function GameRow({
 				size={20}
 				color={colors.textMuted}
 			/>
+		</>
+	)
+
+	return sortable ? (
+		<Sortable.Touchable onTap={onPress} style={styles.row}>
+			{content}
+		</Sortable.Touchable>
+	) : (
+		<Pressable
+			onPress={onPress}
+			style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+		>
+			{content}
 		</Pressable>
 	)
 }
