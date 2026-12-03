@@ -172,5 +172,11 @@
 		"notes": [
 			"The Obelisk build button now shows just its icon, without a label."
 		]
+	},
+	{
+		"id": "2026-12-03.5",
+		"notes": [
+			"The Fence, Super City, Carpenter, Accountant and Investor build buttons now show just their icons, without labels."
+		]
 	}
 ]

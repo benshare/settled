@@ -388,14 +388,6 @@ function CarpenterVPButton({
 				size={20}
 				color={enabled ? colors.white : colors.textMuted}
 			/>
-			<Text
-				style={[
-					styles.carpenterCostLabel,
-					!enabled && { color: colors.textMuted },
-				]}
-			>
-				4W→VP
-			</Text>
 		</Pressable>
 	)
 }
@@ -434,14 +426,6 @@ function SuperCityButton({
 				size={20}
 				color={interactive ? colors.white : colors.textMuted}
 			/>
-			<Text
-				style={[
-					styles.carpenterCostLabel,
-					!interactive && { color: colors.textMuted },
-				]}
-			>
-				Super
-			</Text>
 			{active && (
 				<View style={styles.cancelBadge}>
 					<Ionicons name="close" size={12} color={colors.white} />
@@ -526,14 +510,6 @@ function FenceButton({
 				size={20}
 				color={interactive ? colors.white : colors.textMuted}
 			/>
-			<Text
-				style={[
-					styles.carpenterCostLabel,
-					!interactive && { color: colors.textMuted },
-				]}
-			>
-				Fence
-			</Text>
 			{active && (
 				<View style={styles.cancelBadge}>
 					<Ionicons name="close" size={12} color={colors.white} />
@@ -577,14 +553,6 @@ function AccountantButton({
 				size={20}
 				color={interactive ? colors.white : colors.textMuted}
 			/>
-			<Text
-				style={[
-					styles.carpenterCostLabel,
-					!interactive && { color: colors.textMuted },
-				]}
-			>
-				Liquid
-			</Text>
 			{active && (
 				<View style={styles.cancelBadge}>
 					<Ionicons name="close" size={12} color={colors.white} />
@@ -618,14 +586,6 @@ function InvestorButton({
 				size={20}
 				color={enabled ? colors.white : colors.textMuted}
 			/>
-			<Text
-				style={[
-					styles.carpenterCostLabel,
-					!enabled && { color: colors.textMuted },
-				]}
-			>
-				Invest
-			</Text>
 		</Pressable>
 	)
 }
@@ -725,38 +685,22 @@ const styles = StyleSheet.create({
 	carpenterBtn: {
 		backgroundColor: '#6F5A2A',
 		borderColor: '#3B2D12',
-		flexDirection: 'column',
-		gap: 2,
 	},
 	superCityBtn: {
 		backgroundColor: '#3B5BA5',
 		borderColor: '#1F326B',
-		flexDirection: 'column',
-		gap: 2,
 	},
 	fenceBtn: {
 		backgroundColor: '#4A5568',
 		borderColor: '#272E3B',
-		flexDirection: 'column',
-		gap: 2,
 	},
 	accountantBtn: {
 		backgroundColor: '#5A3F8F',
 		borderColor: '#322357',
-		flexDirection: 'column',
-		gap: 2,
 	},
 	investorBtn: {
 		backgroundColor: '#1F7A5A',
 		borderColor: '#0F3E2D',
-		flexDirection: 'column',
-		gap: 2,
-	},
-	carpenterCostLabel: {
-		fontSize: 9,
-		fontWeight: '800',
-		color: colors.white,
-		letterSpacing: 0.3,
 	},
 	cancelBadge: {
 		position: 'absolute',
