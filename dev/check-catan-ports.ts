@@ -146,6 +146,7 @@ function checkGenerate() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	assert(gs.ports && gs.ports.length === 9, 'initialGameState seeds ports')
@@ -170,6 +171,7 @@ function stateWithSettlement(vertex: string, portKind: string): GameState {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	// Force a port of the given kind onto the adjacent edge.
@@ -236,6 +238,7 @@ function checkAvailableOptions() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const only = availableBankOptions(noPort, 0)
@@ -382,6 +385,7 @@ function bankState(opts: {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const kinds = opts.ports ?? []

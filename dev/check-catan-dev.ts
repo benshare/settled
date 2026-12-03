@@ -96,6 +96,7 @@ function testCanBuyDevCard() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	// Forced into main phase + affordable hand.
@@ -162,6 +163,7 @@ function testCanBuyDevCard() {
 				enabled: false,
 				buildPhases: 'every',
 				moreThanSeven: false,
+				portTrades: false,
 			},
 		},
 	}
@@ -214,6 +216,7 @@ function testLargestArmyStrictOvertake() {
 				enabled: false,
 				buildPhases: 'every',
 				moreThanSeven: false,
+				portTrades: false,
 			},
 		})
 		return {
@@ -260,6 +263,7 @@ function testTotalVP() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const state: GameState = {
@@ -340,6 +344,7 @@ function testInitialGameStateSeedsDevState() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	equal(on.devDeck.length, 25, 'deck seeded when config on')
@@ -368,6 +373,7 @@ function testInitialGameStateSeedsDevState() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	equal(off.devDeck.length, 0, 'empty deck when config off')

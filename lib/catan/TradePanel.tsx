@@ -50,7 +50,8 @@ function remainingEntries(
 // is what gets offered to the players they've toggled on and what the bank is
 // asked to take. The player never picks a port or a ratio — the bank button
 // enables exactly when `bankPartitionFor` can pay for the proposal out of the
-// rates they have access to, in any combination.
+// rates they have access to, in any combination. `bankOnly` (a special-build
+// slot) drops the player destination entirely.
 export function TradePanel({
 	meIdx,
 	myHand,
@@ -61,6 +62,7 @@ export function TradePanel({
 	onSend,
 	onSendBank,
 	onCancel,
+	bankOnly = false,
 }: {
 	meIdx: number
 	myHand: ResourceHand
@@ -71,6 +73,7 @@ export function TradePanel({
 	onSend: (give: ResourceHand, receive: ResourceHand, to: number[]) => void
 	onSendBank: (give: ResourceHand, receive: ResourceHand) => void
 	onCancel: () => void
+	bankOnly?: boolean
 }) {
 	const { height } = useWindowDimensions()
 	const [give, setGive] = useState<ResourceHand>(emptyHand)
@@ -178,34 +181,38 @@ export function TradePanel({
 				</View>
 			</ScrollView>
 
-			<View style={styles.chipRow}>
-				<PlayerChip
-					label="Everyone"
-					active={addressed.length === 0}
-					onPress={() => setAddressed([])}
-				/>
-				{otherIndices.map((i) => {
-					const profile = profilesById[playerOrder[i]]
-					return (
-						<PlayerChip
-							key={i}
-							label={profile?.username ?? `P${i + 1}`}
-							active={addressed.includes(i)}
-							onPress={() => toggle(i)}
-						/>
-					)
-				})}
-			</View>
+			{!bankOnly && (
+				<View style={styles.chipRow}>
+					<PlayerChip
+						label="Everyone"
+						active={addressed.length === 0}
+						onPress={() => setAddressed([])}
+					/>
+					{otherIndices.map((i) => {
+						const profile = profilesById[playerOrder[i]]
+						return (
+							<PlayerChip
+								key={i}
+								label={profile?.username ?? `P${i + 1}`}
+								active={addressed.includes(i)}
+								onPress={() => toggle(i)}
+							/>
+						)
+					})}
+				</View>
+			)}
 
 			<View style={styles.buttons}>
-				<Button
-					onPress={send}
-					disabled={!canPropose}
-					loading={submitting}
-					style={[styles.actionBtn, styles.smallBtn]}
-				>
-					Propose trade
-				</Button>
+				{!bankOnly && (
+					<Button
+						onPress={send}
+						disabled={!canPropose}
+						loading={submitting}
+						style={[styles.actionBtn, styles.smallBtn]}
+					>
+						Propose trade
+					</Button>
+				)}
 				<Button
 					variant="secondary"
 					onPress={() => onSendBank(give, receive)}

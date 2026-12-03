@@ -191,5 +191,11 @@
 			"During a special build, your button now just says Done.",
 			"When it's not your turn, the main action button stays a disabled Roll instead of changing with the phase."
 		]
+	},
+	{
+		"id": "2026-12-03.8",
+		"notes": [
+			"New game setting for 5–6 player games: allow bank and port trades during extra build phases (off by default)."
+		]
 	}
 ]

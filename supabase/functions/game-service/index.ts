@@ -1685,11 +1685,13 @@ type BuildPhaseFrequency = 'every' | 'across'
 // Special build phase config (5-6 player games only). Mirror of the client
 // `ExtraBuildConfig` in lib/catan/types.ts. `enabled` = top-level on/off;
 // `buildPhases` = cadence; `moreThanSeven` = only players holding >7 cards may
-// build during the phase.
+// build during the phase; `portTrades` = the acting builder may bank/port
+// trade (optional: absent on configs written before it existed = off).
 type ExtraBuildConfig = {
 	enabled: boolean
 	buildPhases: BuildPhaseFrequency
 	moreThanSeven: boolean
+	portTrades?: boolean
 }
 
 // Bonus / curse cards dealt per player. Mirror of lib/catan/types.ts.
@@ -2645,14 +2647,16 @@ function canAffordAnyCost(p: PlayerState, standardCost: ResourceHand): boolean {
 	)
 }
 
-// Can player `idx` take ANY special-build action right now (build/buy)? Bank and
-// port trades are not special-build actions — see the note on the client rule.
-// Honors the `moreThanSeven` house rule. Mirror of build.canTakeSpecialBuildAction.
+// Can player `idx` take ANY special-build action right now (build/buy, or a
+// bank/port trade under `portTrades`)? Honors the `moreThanSeven` house rule.
+// Mirror of build.canTakeSpecialBuildAction.
 function canTakeSpecialBuildActionSrv(state: GameState, idx: number): boolean {
 	const p = state.players[idx]
 	if (!p) return false
 	if (state.config.extraBuild?.moreThanSeven && handSize(p.resources) <= 7)
 		return false
+	if (state.config.extraBuild?.portTrades && canMakeAnyBankTrade(state, idx))
+		return true
 	if (payableBuildRoadEdges(state, idx).length > 0) return true
 	if (canBuildFence(state, idx)) return true
 	if (
@@ -4397,6 +4401,20 @@ type BankRate = { resource: Resource; ratio: number; groups: number }
 
 // The rates each given resource may be paid at. An empty map means the bank is
 // closed to this player (or they're giving nothing).
+// Mirror of ports.canMakeAnyBankTrade.
+function canMakeAnyBankTrade(state: GameState, playerIdx: number): boolean {
+	const hand = state.players[playerIdx]?.resources
+	if (!hand) return false
+	return RESOURCES.some((r) => {
+		if (hand[r] === 0) return false
+		const ratios = bankRatesFor(state, playerIdx, {
+			...emptyHand(),
+			[r]: hand[r],
+		})[r]
+		return !!ratios && ratios.some((x) => x <= hand[r])
+	})
+}
+
 function bankRatesFor(
 	state: GameState,
 	playerIdx: number,
@@ -8038,6 +8056,7 @@ async function handleEndTurn(
 		enabled: false,
 		buildPhases: 'every',
 		moreThanSeven: false,
+		portTrades: false,
 	}
 	const sbQueue = drainSpecialBuildQueue(
 		sbState,
@@ -9085,12 +9104,20 @@ function applyBankTrade(
 	action: Extract<LocalAction, { action: 'bank_trade' }>,
 	at: string
 ): ApplyResult {
-	// Main-turn only: a bank trade inside a special-build slot could drop the
-	// builder under `moreThanSeven` and disable the build they entered for.
-	if (state.phase.kind === 'special_build')
-		return { error: 'no trading during special build' }
-	const floor = mainTurnOnly(state, meIdx)
-	if (floor) return { error: floor }
+	// Main-turn only unless `extraBuild.portTrades` opens it to the acting
+	// builder (off by default: trading down could drop them under
+	// `moreThanSeven` and disable the build they entered for).
+	if (state.phase.kind === 'special_build') {
+		const eb = state.config.extraBuild
+		if (!eb.portTrades) return { error: 'no trading during special build' }
+		if (!isSpecialBuildActor(state, meIdx))
+			return { error: 'not your turn' }
+		if (eb.moreThanSeven && handSize(state.players[meIdx].resources) <= 7)
+			return { error: 'must hold more than 7 cards' }
+	} else {
+		const floor = mainTurnOnly(state, meIdx)
+		if (floor) return { error: floor }
+	}
 
 	const { give, receive } = action
 	// A non-null partition is both the validity answer and the record of what

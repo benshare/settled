@@ -78,6 +78,7 @@ export function Dock({
 		inPlacement,
 		isMyActiveTurn,
 		tradePanelOpen,
+		tradeBankOnly,
 		onProposeTrade,
 		onBankTrade,
 		setTradePanelOpen,
@@ -143,6 +144,7 @@ export function Dock({
 					onSend={onProposeTrade}
 					onSendBank={onBankTrade}
 					onCancel={() => setTradePanelOpen(false)}
+					bankOnly={tradeBankOnly}
 				/>
 			) : owedDiscard !== null ? (
 				<DiscardPanel

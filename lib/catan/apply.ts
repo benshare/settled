@@ -744,12 +744,20 @@ function applyBankTrade(
 	action: Extract<LocalAction, { action: 'bank_trade' }>,
 	at: string
 ): ApplyResult {
-	// Main-turn only: a bank trade inside a special-build slot could drop the
-	// builder under `moreThanSeven` and disable the build they entered for.
-	if (state.phase.kind === 'special_build')
-		return { error: 'no trading during special build' }
-	const floor = mainTurnOnly(state, meIdx)
-	if (floor) return { error: floor }
+	// Main-turn only unless `extraBuild.portTrades` opens it to the acting
+	// builder (off by default: trading down could drop them under
+	// `moreThanSeven` and disable the build they entered for).
+	if (state.phase.kind === 'special_build') {
+		const eb = state.config.extraBuild
+		if (!eb.portTrades) return { error: 'no trading during special build' }
+		if (!isSpecialBuildActor(state, meIdx))
+			return { error: 'not your turn' }
+		if (eb.moreThanSeven && handSize(state.players[meIdx].resources) <= 7)
+			return { error: 'must hold more than 7 cards' }
+	} else {
+		const floor = mainTurnOnly(state, meIdx)
+		if (floor) return { error: floor }
+	}
 
 	const { give, receive } = action
 	// A non-null partition is both the validity answer and the record of what

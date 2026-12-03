@@ -19,6 +19,12 @@ plus two `SegmentedRow`s (only when the table would seat 5+).
 **Known limitation:** a `scout` bonus player can't buy a dev card during an SBP slot (the peek
 `scout_pick.resume` can't carry the build queue) — server rejects it, client hides the button.
 
+**Later addition — `portTrades`:** a fourth `extraBuild` field (default false, shown in
+create-game only under an enabled SBP at 5+ seats). When on, the acting builder may bank/port
+trade (never player-trade) through a bank-only composer, gated by `moreThanSeven` like the
+builds; a seat that could make any bank trade (`canMakeAnyBankTrade`) is no longer auto-skipped.
+Optional on the edge mirror so older configs read as off.
+
 ## Goal
 
 Implement the Catan 5–6 player **special build phase** (SBP), driven by the already-shipped

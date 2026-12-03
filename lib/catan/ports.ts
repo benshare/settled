@@ -224,6 +224,29 @@ export function bankRatesFor(
 	return out
 }
 
+// Whether the player could make any bank trade at all: some stack in hand
+// meets its cheapest rate. Single stacks suffice — a mixed give only ever
+// combines groups each stack could already pay on its own.
+export function canMakeAnyBankTrade(
+	state: GameState,
+	playerIdx: number
+): boolean {
+	const hand = state.players[playerIdx]?.resources
+	if (!hand) return false
+	return RESOURCES.some((r) => {
+		if (hand[r] === 0) return false
+		const ratios = bankRatesFor(state, playerIdx, {
+			...emptyGive(),
+			[r]: hand[r],
+		})[r]
+		return !!ratios && ratios.some((x) => x <= hand[r])
+	})
+}
+
+function emptyGive(): ResourceHand {
+	return { brick: 0, wood: 0, sheep: 0, wheat: 0, ore: 0 }
+}
+
 // Which group counts can consume exactly `count` cards, paying only the given
 // ratios. Index i holds the reachable counts for i cards.
 //

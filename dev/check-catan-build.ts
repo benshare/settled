@@ -116,6 +116,7 @@ function testRoadValidity() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	s = placeSettlement(s, '3F', 0)
@@ -148,6 +149,7 @@ function testRoadBlockedByOpponentSettlement() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	// Player 0 settles at 3E and builds a road out to 4E.
@@ -194,6 +196,7 @@ function testSettlementValidity() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	s = placeSettlement(s, '3F', 0)
@@ -232,6 +235,7 @@ function testSettlementNeedsRoad() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	s = placeSettlement(s, '3F', 0)
@@ -262,6 +266,7 @@ function testCityValidity() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	s = placeSettlement(s, '3F', 0)
@@ -306,6 +311,7 @@ function fencerState(): GameState {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	return placeSettlement(

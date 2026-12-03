@@ -2030,13 +2030,16 @@ function useGameScreenState(gameId: string) {
 		return out
 	})()
 
-	// Trading — player and bank/port alike — is a main-turn action only. A
-	// special-build slot is build/buy, so the Trade button stays off there. The
-	// button only opens the composer (offers are cancelled from their banners);
-	// it's disabled once the open-offer cap is reached.
+	// Player trades are main-turn only. A special-build slot opens the composer
+	// bank-only, and only when `extraBuild.portTrades` allows it. The button
+	// only opens the composer (offers are cancelled from their banners); on
+	// the main turn it's disabled once the open-offer cap is reached.
 	const atTradeCap = serverOffers.length >= MAX_OPEN_TRADES
+	const tradeBankOnly = isMySpecialBuild
 	const tradeButtonEnabled =
-		canBuildThisTurn && !atTradeCap && !tradePanelOpen
+		!tradePanelOpen &&
+		((canBuildThisTurn && !atTradeCap) ||
+			(sbBuildAllowed && !!gameState?.config.extraBuild.portTrades))
 	const tradeButtonActive = tradePanelOpen
 
 	// Set-2 build-bar enablement.
@@ -2277,6 +2280,7 @@ function useGameScreenState(gameId: string) {
 		buildCurseHints,
 		canBuildThisTurn,
 		tradeButtonEnabled,
+		tradeBankOnly,
 		tradeButtonActive,
 		superCityEnabled,
 		fenceEnabled,

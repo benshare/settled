@@ -78,6 +78,7 @@ export function BottomArea() {
 		inBonusSelection,
 		canUndo,
 		tradePanelOpen,
+		tradeBankOnly,
 		setTradePanelOpen,
 		openRitual,
 		shepherdOpen,
@@ -248,6 +249,7 @@ export function BottomArea() {
 						onSend={onProposeTrade}
 						onSendBank={onBankTrade}
 						onCancel={() => setTradePanelOpen(false)}
+						bankOnly={tradeBankOnly}
 					/>
 				</Animated.View>
 			)}

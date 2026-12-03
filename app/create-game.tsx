@@ -118,6 +118,9 @@ export default function CreateGameScreen() {
 	const [moreThanSeven, setMoreThanSeven] = useState(
 		initial.settings.extraBuild.moreThanSeven
 	)
+	const [portTrades, setPortTrades] = useState(
+		initial.settings.extraBuild.portTrades
+	)
 	const [settingsOpen, setSettingsOpen] = useState(false)
 	const [extrasOpen, setExtrasOpen] = useState(false)
 	const [busy, setBusy] = useState(false)
@@ -161,6 +164,7 @@ export default function CreateGameScreen() {
 		setExtraBuildEnabled(savedExtraBuild.enabled)
 		setBuildPhases(savedExtraBuild.buildPhases)
 		setMoreThanSeven(savedExtraBuild.moreThanSeven)
+		setPortTrades(savedExtraBuild.portTrades)
 	}, [
 		savedBonuses,
 		savedBonusSets,
@@ -192,6 +196,7 @@ export default function CreateGameScreen() {
 				enabled: extraBuildEnabled,
 				buildPhases,
 				moreThanSeven,
+				portTrades,
 			},
 			timeout: moveTimeout,
 		},
@@ -217,6 +222,8 @@ export default function CreateGameScreen() {
 			savedExtraBuild.buildPhases ||
 		currentDefaults.settings.extraBuild.moreThanSeven !==
 			savedExtraBuild.moreThanSeven ||
+		currentDefaults.settings.extraBuild.portTrades !==
+			savedExtraBuild.portTrades ||
 		currentDefaults.extras.bonuses !== savedDefaults.extras.bonuses ||
 		currentDefaults.extras.bannedCombos !==
 			savedDefaults.extras.bannedCombos ||
@@ -291,6 +298,7 @@ export default function CreateGameScreen() {
 				enabled: extraBuildEnabled,
 				buildPhases,
 				moreThanSeven,
+				portTrades,
 			},
 			timeout: moveTimeout,
 		})
@@ -563,6 +571,18 @@ export default function CreateGameScreen() {
 														onSelect={(v) => {
 															setMoreThanSeven(
 																v === 'over'
+															)
+															setTouched(true)
+														}}
+													/>
+													<CompactToggleRow
+														icon="boat"
+														title="Port trades"
+														description="Let players trade with the bank and ports during extra build phases."
+														value={portTrades}
+														onToggle={() => {
+															setPortTrades(
+																(v) => !v
 															)
 															setTouched(true)
 														}}

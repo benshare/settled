@@ -34,6 +34,7 @@ function fresh(players = 3): GameState {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 }

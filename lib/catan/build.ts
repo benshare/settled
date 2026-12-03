@@ -26,6 +26,7 @@ import {
 	smithCostOf,
 } from './bonus'
 import type { BonusId } from './bonuses'
+import { canMakeAnyBankTrade } from './ports'
 import {
 	curseOf,
 	maxRoadsFor,
@@ -476,7 +477,8 @@ export function isValidBuildSettlementVertex(
 		// another player's building. The distance rule below still applies to
 		// everything around it (that vertex's neighbours are empty by the
 		// opponent's own placement), as do power / youth / connectivity.
-		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex)) return false
+		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex))
+			return false
 	}
 	const board = boardFor(state.variant)
 	for (const n of board.neighborVertices[vertex]) {
@@ -587,9 +589,9 @@ export function handSize(p: PlayerState): number {
 // road/settlement/city or buy a dev card? Used to auto-skip a queued player with
 // nothing to do and to gate slot actions. Honors the `moreThanSeven` house rule:
 // while it's set, a player at or below 7 cards may not act at all.
-// Bank/port trades are deliberately NOT a special-build action: trading down
-// mid-slot could drop a player back under the `moreThanSeven` threshold and
-// silently strip the build they entered the slot for.
+// Bank/port trades count only under `extraBuild.portTrades` (off by default:
+// trading down mid-slot can drop a player under the `moreThanSeven` threshold
+// and strip the build they entered the slot for).
 export function canTakeSpecialBuildAction(
 	state: GameState,
 	idx: number
@@ -597,6 +599,8 @@ export function canTakeSpecialBuildAction(
 	const p = state.players[idx]
 	if (!p) return false
 	if (state.config.extraBuild.moreThanSeven && handSize(p) <= 7) return false
+	if (state.config.extraBuild.portTrades && canMakeAnyBankTrade(state, idx))
+		return true
 	if (payableBuildRoadEdges(state, idx).length > 0) return true
 	if (canBuildFence(state, idx)) return true
 	if (

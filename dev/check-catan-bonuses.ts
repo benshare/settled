@@ -163,6 +163,7 @@ function baseState(): GameState {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 }

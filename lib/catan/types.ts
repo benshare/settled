@@ -55,7 +55,7 @@ export type NumberLayout = (typeof NUMBER_LAYOUTS)[number]
 
 // Special build phase for 5-6 player games (standard Catan expansion rule):
 // between one player's turn and the next, other players get a chance to
-// build/buy (no rolling, no trading). Configured by `GameConfig.extraBuild`.
+// build/buy (no rolling; bank/port trades only if `portTrades`). Configured by `GameConfig.extraBuild`.
 // Only meaningful for games with >4 players — ignored on 2-4 player games.
 //
 // `buildPhases` = when the phase fires: 'every' turn (the expansion default),
@@ -74,11 +74,13 @@ export type TradeMode = (typeof TRADE_MODES)[number]
 // `enabled` is the top-level on/off. When enabled, `buildPhases` sets the
 // cadence and `moreThanSeven` gates who may build: false = anyone in the phase
 // may build; true = only players holding more than 7 cards (the discard
-// threshold) — a "spend down before a 7" house rule.
+// threshold) — a "spend down before a 7" house rule. `portTrades` opens bank
+// and port trades (never player trades) to the acting builder.
 export type ExtraBuildConfig = {
 	enabled: boolean
 	buildPhases: BuildPhaseFrequency
 	moreThanSeven: boolean
+	portTrades: boolean
 }
 
 // Bounds on `GameConfig.bonusCount` / `curseCount`.
@@ -155,7 +157,12 @@ export const DEFAULT_CONFIG: GameConfig = {
 	limitMonopoly: false,
 	tradeMode: 'automatic',
 	spectators: true,
-	extraBuild: { enabled: true, buildPhases: 'every', moreThanSeven: false },
+	extraBuild: {
+		enabled: true,
+		buildPhases: 'every',
+		moreThanSeven: false,
+		portTrades: false,
+	},
 	timeout: '2d',
 }
 
@@ -248,6 +255,10 @@ export function parseExtraBuild(
 			typeof src.moreThanSeven === 'boolean'
 				? src.moreThanSeven
 				: fallback.moreThanSeven,
+		portTrades:
+			typeof src.portTrades === 'boolean'
+				? src.portTrades
+				: fallback.portTrades,
 	}
 }
 
@@ -360,6 +371,7 @@ export function summarizeGameConfig(
 			)
 				quals.push('across')
 			if (eb.moreThanSeven) quals.push('over 7 cards')
+			if (eb.portTrades) quals.push('port trades')
 			if (quals.length) parts.push(`Extra build (${quals.join(', ')})`)
 		}
 	}

@@ -126,6 +126,7 @@ function testValidRobberHexes() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const valids = validRobberHexes(s)
@@ -152,6 +153,7 @@ function testStealCandidatesOpponentWithCards() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const hex = firstResourceHex(s0)
@@ -187,6 +189,7 @@ function testStealCandidatesEmptyHand() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const hex = firstResourceHex(s0)
@@ -216,6 +219,7 @@ function testStealCandidatesExcludesSelf() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const hex = firstResourceHex(s0)
@@ -250,6 +254,7 @@ function testDistributeSkipsRobberHex() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const hex = firstResourceHex(s0)

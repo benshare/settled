@@ -495,6 +495,52 @@ function testDevPlayRejections() {
 	)
 }
 
+// A bank trade inside a special-build slot is refused unless
+// `extraBuild.portTrades` is on, and then only for the acting builder (and,
+// under `moreThanSeven`, only while they still hold more than 7).
+function testSpecialBuildPortTrades() {
+	const base = baseState()
+	const sb = (portTrades: boolean, moreThanSeven = false): GameState => ({
+		...base,
+		phase: { kind: 'special_build', queue: [0, 1] },
+		currentTurn: 1,
+		config: {
+			...base.config,
+			extraBuild: {
+				...base.config.extraBuild,
+				portTrades,
+				moreThanSeven,
+			},
+		},
+	})
+	const trade: LocalAction = {
+		action: 'bank_trade',
+		give: hand({ wheat: 4 }),
+		receive: hand({ ore: 1 }),
+	}
+	assert(
+		isApplyError(applyLocalAction(sb(false), 0, trade, AT)),
+		'off by default'
+	)
+	const next = ok(applyLocalAction(sb(true), 0, trade, AT))
+	equal(next.players[0].resources.wheat, 4, 'wheat paid')
+	equal(next.phase.kind, 'special_build', 'slot stays open')
+	assert(
+		isApplyError(applyLocalAction(sb(true), 1, trade, AT)),
+		'only the acting builder'
+	)
+	const poor: GameState = {
+		...sb(true, true),
+		players: base.players.map((p, i) =>
+			i === 0 ? { ...p, resources: hand({ wheat: 4, ore: 3 }) } : p
+		),
+	}
+	assert(
+		isApplyError(applyLocalAction(poor, 0, trade, AT)),
+		'moreThanSeven gates the trade'
+	)
+}
+
 // --- The mirror -------------------------------------------------------------
 
 // The edge function re-declares these reducers (the Deno bundler can't import
@@ -552,6 +598,7 @@ const tests: [string, () => void][] = [
 	['knight can win via Largest Army', testKnightCanWinThroughLargestArmy],
 	['year of plenty takes two', testYearOfPlentyTakesTwo],
 	['dev play rejections', testDevPlayRejections],
+	['special-build port trades', testSpecialBuildPortTrades],
 	['edge mirror is in sync', testEdgeMirrorIsInSync],
 ]
 

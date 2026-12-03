@@ -94,6 +94,7 @@ export const DEFAULT_GAME_DEFAULTS: GameDefaults = {
 			enabled: true,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 		timeout: '2d',
 	},

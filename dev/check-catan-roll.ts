@@ -75,6 +75,7 @@ function testRolledSevenYieldsNothing() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const gains = distributeResources(s, 7)
@@ -100,6 +101,7 @@ function testSettlementGetsOne() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const { hex, number } = firstResourceHex(s0)
@@ -131,6 +133,7 @@ function testCityGetsTwo() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const { hex, number } = firstResourceHex(s0)
@@ -161,6 +164,7 @@ function testMismatchedRollPaysNothing() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const { hex, number } = firstResourceHex(s0)
@@ -196,6 +200,7 @@ function testGainsFromHexIgnoresRobber() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const { hex, number } = firstResourceHex(s0)
@@ -246,7 +251,7 @@ function ebq(
 	enabled: boolean,
 	buildPhases: 'every' | 'across'
 ): ExtraBuildConfig {
-	return { enabled, buildPhases, moreThanSeven: false }
+	return { enabled, buildPhases, moreThanSeven: false, portTrades: false }
 }
 
 function arrEqual(a: number[], b: number[], msg: string) {

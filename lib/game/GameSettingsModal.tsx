@@ -85,6 +85,7 @@ function settingRows(
 				'Allow building',
 				eb.moreThanSeven ? 'Over 7 cards' : 'Always',
 			])
+			rows.push(['Port trades', onOff(eb.portTrades)])
 		}
 	}
 	rows.push(['Bonuses', onOff(config.bonuses)])

@@ -91,6 +91,7 @@ function testFreshGameAllValid() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const valid = validSettlementVertices(s)
@@ -116,6 +117,7 @@ function testDistanceRule() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const s = placeSettlement(s0, '3F', 0)
@@ -162,6 +164,7 @@ function testTargetSettlementRound1() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const s = placeSettlement(s0, '3F', 0)
@@ -188,6 +191,7 @@ function testTargetSettlementRound2() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	// Round 1: player 0 places settlement 3F + a road on one of its edges.
@@ -229,6 +233,7 @@ function testValidRoadEdges() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	s = placeSettlement(s, '3F', 0)
@@ -268,6 +273,7 @@ function testStartingResourcesInterior() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	// Find an interior vertex (touches 3 hexes).
@@ -385,6 +391,7 @@ function testReorderStaysValid() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 
@@ -483,6 +490,7 @@ function testValidSettlementExcludesAllNeighbors() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 	const s = placeSettlement(s0, '3F', 0)
@@ -518,6 +526,7 @@ function testApplyPlacementDraft() {
 			enabled: false,
 			buildPhases: 'every',
 			moreThanSeven: false,
+			portTrades: false,
 		},
 	})
 
