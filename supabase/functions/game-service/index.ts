@@ -2830,8 +2830,7 @@ function isValidBuildSettlementVertex(
 ): boolean {
 	if (!canBuildMoreSettlements(state, playerIdx)) return false
 	if (vertexStateOf(state, vertex).occupied) {
-		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex))
-			return false
+		if (!caravanerCanCoLocateSettlement(state, playerIdx, vertex)) return false
 	}
 	for (const n of boardFor(state.variant).neighborVertices[vertex]) {
 		if (vertexStateOf(state, n).occupied) return false
@@ -8800,8 +8799,7 @@ function applyBuildCity(
 	// A caravaner may upgrade their own co-located settlement in place; it stays
 	// in the side-map. Everyone else upgrades a base settlement.
 	const cv = state.caravanVertices?.[vertex]
-	const isCaravanUpgrade =
-		cv?.player === meIdx && cv.building === 'settlement'
+	const isCaravanUpgrade = cv?.player === meIdx && cv.building === 'settlement'
 	const next: GameState = isCaravanUpgrade
 		? {
 				...state,
@@ -8947,9 +8945,7 @@ function applyBuildObelisk(
 			},
 		},
 		players: state.players.map((p, i) =>
-			i === meIdx
-				? { ...p, resources: deductHand(p.resources, discard) }
-				: p
+			i === meIdx ? { ...p, resources: deductHand(p.resources, discard) } : p
 		),
 	}
 	return finish(
@@ -11542,12 +11538,7 @@ async function handleMonkKeep(
 	})
 	const nextPhase: Phase = state.phase.resume
 	const events: unknown[] = [
-		{
-			kind: 'monk_kept',
-			player: meIdx,
-			keep,
-			at: new Date().toISOString(),
-		},
+		{ kind: 'monk_kept', player: meIdx, keep, at: new Date().toISOString() },
 	]
 	const { players: finalPlayers, phase: finalPhase } =
 		await resumeAfterReaction(state, nextPlayers, nextPhase, events)
@@ -11664,13 +11655,7 @@ async function handleSlotBuildChoice(
 				},
 			},
 		}
-		events.push({
-			kind: 'city_built',
-			player: meIdx,
-			vertex,
-			free: true,
-			at,
-		})
+		events.push({ kind: 'city_built', player: meIdx, vertex, free: true, at })
 	} else if (item === 'dev_card') {
 		if (state.devDeck.length === 0) return err(400, 'deck is empty')
 		const card = state.devDeck[0]
