@@ -394,7 +394,6 @@ function PrimaryAction() {
 		isMyActiveTurn,
 		isMySpecialBuild,
 		canConfirmPlacement,
-		needsNomination,
 		canUndoPlacement,
 		onUndoPlacement,
 		onConfirm,
@@ -449,8 +448,7 @@ function PrimaryAction() {
 					{confirmLabel(
 						placementStage,
 						placementPairs,
-						placementDraft.length,
-						needsNomination
+						placementDraft.length
 					)}
 				</Button>
 			</View>
@@ -590,8 +588,7 @@ function PrimaryAction() {
 function confirmLabel(
 	stage: PlacementStage,
 	pairs: 1 | 2,
-	drafted: number,
-	needsNomination: boolean
+	drafted: number
 ): string {
 	switch (stage) {
 		case 'settlement':
@@ -599,7 +596,6 @@ function confirmLabel(
 		case 'road':
 			return drafted === 2 ? 'Second road' : 'Place road'
 		case 'ready':
-			if (needsNomination) return 'Which was second?'
 			return pairs === 2 ? 'Confirm both' : 'Confirm'
 		default:
 			return 'Select'

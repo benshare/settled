@@ -33,6 +33,15 @@ including the nomination — is still take-back-able.
     pulsing since it stays tappable. This is the one thing in the draft that
     can't be carried past, which is the whole point of it.
 
+    **Revised 2026-12-03 — seeded again, presented as an order to swap.** The
+   blocked Confirm is gone. At `ready` each drafted settlement's badge shows its
+   *current* place in the order (the nominated one is 2, defaulting to draft
+   order), and tapping either settlement swaps the two numbers. Every `ready`
+   prompt reads `Tap settlements to switch placement order` (via
+   `canReorderPlacements`, which replaces `needsNomination`); the confirm
+   buttons read `Confirm both placements` / `Confirm both`. The copy table
+   below predates this revision.
+
 2. **The choice reaches the server as pair order.** The client submits the two
    pairs already ordered so the nominated one is second; the server grants on
    the second pair exactly as it does for every other seat. The `pick_last`

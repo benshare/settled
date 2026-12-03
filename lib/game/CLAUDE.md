@@ -142,10 +142,9 @@ app/game/[id].tsx
   turn. The placement arrow (`canUndoPlacement`, pops a drafted piece) is **not**
   the undo arrow (`canUndo`) — placement isn't an undoable action. Seat `N-1`'s
   draft carries one more choice: `nominatedVertex` (which of its two settlements
-  counts as the second), tapped on the board at the `'ready'` stage and sent as
-  pair order. It is **unseeded on purpose** and `needsNomination` blocks Confirm
-  until it is answered — a pre-seeded default made the choice invisible and it
-  got skipped in real games.
+  counts as the second), sent as pair order. It defaults to draft order; at the
+  `'ready'` stage each settlement shows its number and tapping either swaps
+  them.
 - **`gameState` on the context is the projection, not the server row.** The raw
   row is `serverState`; `gameState` is it with the local action queue folded on
   top, and the name is shadowed deliberately so every zone and every consumer

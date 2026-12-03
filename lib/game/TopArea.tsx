@@ -51,7 +51,7 @@ export function TopArea() {
 		isMyPlacementTurn,
 		placementStage,
 		placementPairs,
-		needsNomination,
+		canReorderPlacements,
 		buildTool,
 		buildEnabled,
 		buildCurseHints,
@@ -132,7 +132,7 @@ export function TopArea() {
 					isMyTurn={isMyPlacementTurn}
 					stage={placementStage}
 					pairs={placementPairs}
-					needsNomination={needsNomination}
+					canReorderPlacements={canReorderPlacements}
 					profilesById={profilesById}
 				/>
 			)}
@@ -352,7 +352,7 @@ function PlacementHeader({
 	isMyTurn,
 	stage,
 	pairs,
-	needsNomination,
+	canReorderPlacements,
 	profilesById,
 }: {
 	game: Game
@@ -361,9 +361,9 @@ function PlacementHeader({
 	isMyTurn: boolean
 	stage: PlacementStage
 	pairs: 1 | 2
-	// Whether the back-to-back seat still owes its nomination of the settlement
-	// it placed second. The header is where that question is asked.
-	needsNomination: boolean
+	// Whether the back-to-back seat has both pairs drafted and can swap which
+	// settlement counts as placed second.
+	canReorderPlacements: boolean
 	profilesById: Record<string, Profile>
 }) {
 	if (gameState.phase.kind !== 'initial_placement') return null
@@ -378,14 +378,11 @@ function PlacementHeader({
 		pairs === 2
 			? 'place both their settlements and roads'
 			: 'place a settlement and road'
-	// With both pairs drafted, the back-to-back seat owes one more answer before
-	// Confirm unlocks — ask it here, where the numbered badges on the board can
-	// be read as the answer.
 	const message = !isMyTurn
 		? `Waiting for ${currentName} to ${waitingFor}`
 		: stage === 'ready'
-			? needsNomination
-				? 'Which settlement did you place second? It pays your starting resources'
+			? canReorderPlacements
+				? 'Tap settlements to switch placement order'
 				: 'Your turn — confirm your placements'
 			: `Your turn — place ${prefix(stage ?? '')} ${stage}`
 

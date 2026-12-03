@@ -4,7 +4,6 @@ import { edgeEndpoints, type Edge, type Vertex } from './board'
 import { EdgePiece } from './EdgePiece'
 import {
 	pieceStroke,
-	pieceStrokeSoft,
 	seatColor,
 	tokenFace,
 	tokenTextCool,
@@ -20,8 +19,8 @@ import type { GameState } from './types'
 import { SetupOrdinalBadge, VertexPiece } from './VertexPiece'
 
 // One board tap: a settlement spot, a road edge, or — once a two-pair draft is
-// complete — one of the tapper's own two drafted settlements, nominating it as
-// the one placed second.
+// complete — one of the tapper's own two drafted settlements, swapping their
+// placement order.
 export type PlacementSelection =
 	{ kind: 'settlement'; vertex: Vertex } | { kind: 'road'; edge: Edge }
 
@@ -36,10 +35,9 @@ export type PlacementSelection =
 // against the draft applied, so the second settlement respects the first's
 // distance footprint and its road attaches to it rather than to the first.
 //
-// With both pairs down, that seat must still nominate which settlement counts as
-// its second (the one that pays starting resources) by tapping its ring. Nothing
-// is pre-chosen and Confirm is disabled until it is, so the choice can't be
-// carried past — see `.claude/specs/inline-last-settlement.md`.
+// With both pairs down, each of that seat's settlements shows its current place
+// in the order (2 pays starting resources), and tapping either swaps the two —
+// see `.claude/specs/inline-last-settlement.md`.
 export function PlacementLayer({
 	state,
 	meIdx,
@@ -61,8 +59,7 @@ export function PlacementLayer({
 	// second — false for everyone but the back-to-back seat, and for an
 	// aristocrat in it (which collects on both, so there is nothing to pick).
 	canNominate: boolean
-	// The settlement nominated as the second-placed one, or null until the seat
-	// says — deliberately unseeded, so the choice has to be made.
+	// The settlement counted as placed second (defaults to draft order).
 	nominated: Vertex | null
 	onSelect: (s: PlacementSelection) => void
 }) {
@@ -78,8 +75,8 @@ export function PlacementLayer({
 				? 'settlement'
 				: 'ready'
 
-	// Once the back-to-back seat has both pairs down, the nomination badges
-	// stand in for the ordinals — which one is II is exactly what it's choosing.
+	// Once the back-to-back seat has both pairs down, the swappable badges stand
+	// in for the ordinals.
 	const showOrdinals = !(stage === 'ready' && canNominate)
 	const phaseRound = state.phase.round
 
@@ -121,23 +118,13 @@ export function PlacementLayer({
 
 			{stage === 'ready' &&
 				canNominate &&
-				draft.map((entry, i) => (
+				draft.map((entry) => (
 					<NominationTarget
 						key={`pick-${entry.vertex}`}
 						cx={vertexPositions[entry.vertex].x}
 						cy={vertexPositions[entry.vertex].y}
 						layoutS={layoutS}
-						ordinal={i + 1}
-						// Before a choice, both read as equally live; after
-						// one, the other dims but keeps pulsing, since it is
-						// still tappable to switch.
-						state={
-							nominated === null
-								? 'open'
-								: nominated === entry.vertex
-									? 'chosen'
-									: 'other'
-						}
+						ordinal={nominated === entry.vertex ? 2 : 1}
 						onPress={() =>
 							onSelect({
 								kind: 'settlement',
@@ -202,32 +189,26 @@ export function PlacementLayer({
 	)
 }
 
-// One of the two drafted settlements, offered as the seat's nomination for the
-// settlement it placed second. The ordinal badge is what makes the question
-// answerable — by 'ready' both settlements are down and the draft order is the
-// only thing distinguishing them, which the board otherwise doesn't show.
+// One of the two drafted settlements, badged with its current place in the
+// placement order; tapping either swaps the two numbers.
 function NominationTarget({
 	cx,
 	cy,
 	layoutS,
 	ordinal,
-	state,
 	onPress,
 }: {
 	cx: number
 	cy: number
 	layoutS: number
 	ordinal: number
-	state: 'open' | 'chosen' | 'other'
 	onPress: () => void
 }) {
-	// Deliberately monochrome rather than seat-colored: the chosen one reads as
-	// the darker of the two at any seat color, white included.
-	const stroke = state === 'other' ? pieceStrokeSoft : pieceStroke
+	// Monochrome rather than seat-colored, so it reads at any seat color.
+	const stroke = pieceStroke
 	const badgeR = layoutS * 0.26
 	const badgeX = cx + layoutS * 0.36
 	const badgeY = cy - layoutS * 0.36
-	const chosen = state === 'chosen'
 	return (
 		<>
 			<PulsingRing
@@ -235,26 +216,20 @@ function NominationTarget({
 				cy={cy}
 				r={layoutS * 0.32}
 				color={stroke}
-				width={layoutS * (chosen ? 0.1 : 0.07)}
+				width={layoutS * 0.07}
 			/>
 			<Circle
 				cx={badgeX}
 				cy={badgeY}
 				r={badgeR}
-				fill={chosen ? pieceStroke : tokenFace}
+				fill={tokenFace}
 				stroke={stroke}
 				strokeWidth={Math.max(1, layoutS * 0.035)}
 			/>
 			<SvgText
 				x={badgeX}
 				y={badgeY + badgeR * 0.1}
-				fill={
-					chosen
-						? tokenFace
-						: state === 'other'
-							? pieceStrokeSoft
-							: tokenTextCool
-				}
+				fill={tokenTextCool}
 				fontSize={badgeR * 1.1}
 				fontWeight="800"
 				textAnchor="middle"
