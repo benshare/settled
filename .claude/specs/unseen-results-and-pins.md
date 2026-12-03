@@ -41,6 +41,18 @@ Migration `20261125120000_unseen_game_results.sql`. A row means _unseen_.
 - The Games screen splits `completeGames` by `unseenGameIds`: unseen rows lead
   the Active section (tagged, no turn dot), the rest are History.
 
+### Declined requests — `unseen_declined_requests(user_id, request_id)`
+
+Migration `20261203140000_unseen_declined_requests.sql`, same pattern. A
+declined request (any invitee `rejected`) is dead but its row is kept. The
+trigger fires on the first decline and writes a row for the proposer and each
+invitee who had already accepted; for them it stays under **Pending** until
+the invite screen shows it (`markDeclineSeen`), then drops to **History**. The
+decliner and still-undecided invitees get no row, so it goes straight to
+History. `handleRequestChange` mirrors the trigger on the live → dead UPDATE.
+History interleaves these with finished games, an invite dated by its
+`created_at` (the decline itself carries no timestamp).
+
 ## 2. Spectator pins
 
 While spectating, the overflow menu (both layouts — `GameMenu` and the HUD

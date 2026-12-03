@@ -4,6 +4,7 @@ import { useChatUnreadStore } from '@/lib/stores/useChatUnreadStore'
 import { useGameStatesStore } from '@/lib/stores/useGameStatesStore'
 import {
 	describePendingRequest,
+	isDeclined,
 	isFinished,
 	isMyTurn,
 	needsMyResponse,
@@ -41,22 +42,28 @@ export default function GamesScreen() {
 	const spectatableGames = useGamesStore((s) => s.spectatableGames)
 	const completeGames = useGamesStore((s) => s.completeGames)
 	const unseenGameIds = useGamesStore((s) => s.unseenGameIds)
+	const unseenDeclineIds = useGamesStore((s) => s.unseenDeclineIds)
 	const pinnedGames = useGamesStore((s) => s.pinnedGames)
 	const profilesById = useGamesStore((s) => s.profilesById)
 	const [historyOpen, setHistoryOpen] = useState(false)
 
 	// Invites I still owe an answer sit unheaded at the very top — they're the
 	// only thing on this screen asking for an action outside a game. The rest
-	// (mine to send, already answered, dead) wait under Pending.
-	const [toAnswer, awaitingOthers] = useMemo(() => {
+	// (mine to send, already answered) wait under Pending. A declined one
+	// waits there too only if I was in on it and haven't opened it since;
+	// otherwise it's History.
+	const [toAnswer, awaitingOthers, declinedHistory] = useMemo(() => {
 		const toAnswer: GameRequest[] = []
 		const awaitingOthers: GameRequest[] = []
+		const declined: GameRequest[] = []
 		for (const r of pendingRequests ?? []) {
 			if (needsMyResponse(r, user?.id)) toAnswer.push(r)
+			else if (isDeclined(r) && !unseenDeclineIds.includes(r.id))
+				declined.push(r)
 			else awaitingOthers.push(r)
 		}
-		return [toAnswer, awaitingOthers]
-	}, [pendingRequests, user?.id])
+		return [toAnswer, awaitingOthers, declined]
+	}, [pendingRequests, unseenDeclineIds, user?.id])
 
 	// A finished game stays up under Active, tagged, until I've opened its
 	// result; only then does it drop to History.
@@ -69,6 +76,25 @@ export default function GamesScreen() {
 		}
 		return [unseen, seen]
 	}, [completeGames, unseenGameIds])
+
+	// Finished games and declined invites share History, newest first: a game
+	// by when it ended, an invite by when it was sent (the decline itself
+	// isn't timestamped).
+	const historyItems = useMemo(() => {
+		const items: HistoryItem[] = [
+			...history.map((game) => ({
+				kind: 'game' as const,
+				game,
+				at: game.completed_at ?? game.created_at,
+			})),
+			...declinedHistory.map((request) => ({
+				kind: 'request' as const,
+				request,
+				at: request.created_at,
+			})),
+		]
+		return items.sort((a, b) => b.at.localeCompare(a.at))
+	}, [history, declinedHistory])
 
 	// A pinned game is lifted out of Watch rather than listed twice.
 	const watchable = useMemo(() => {
@@ -201,7 +227,7 @@ export default function GamesScreen() {
 					</View>
 				)}
 
-				{history.length > 0 && (
+				{historyItems.length > 0 && (
 					<View style={styles.section}>
 						<Pressable
 							onPress={() => setHistoryOpen((open) => !open)}
@@ -223,15 +249,31 @@ export default function GamesScreen() {
 							/>
 						</Pressable>
 						{historyOpen &&
-							history.map((g) => (
-								<GameHistoryRow
-									key={g.id}
-									game={g}
-									profilesById={profilesById}
-									meId={user?.id}
-									onPress={() => router.push(`/game/${g.id}`)}
-								/>
-							))}
+							historyItems.map((item) =>
+								item.kind === 'game' ? (
+									<GameHistoryRow
+										key={item.game.id}
+										game={item.game}
+										profilesById={profilesById}
+										meId={user?.id}
+										onPress={() =>
+											router.push(`/game/${item.game.id}`)
+										}
+									/>
+								) : (
+									<DeclinedHistoryRow
+										key={item.request.id}
+										request={item.request}
+										profilesById={profilesById}
+										meId={user?.id}
+										onPress={() =>
+											router.push(
+												`/game/request/${item.request.id}`
+											)
+										}
+									/>
+								)
+							)}
 					</View>
 				)}
 
@@ -456,6 +498,52 @@ function GameHistoryRow({
 				<Text style={styles.rowSecondary}>
 					{formatDate(game.created_at)}
 					{game.status === 'canceled' && ' · Canceled'}
+				</Text>
+			</View>
+			<Ionicons
+				name="chevron-forward"
+				size={20}
+				color={colors.textMuted}
+			/>
+		</Pressable>
+	)
+}
+
+type HistoryItem =
+	| { kind: 'game'; game: Game; at: string }
+	| { kind: 'request'; request: GameRequest; at: string }
+
+// A declined invite under History: everyone it was for, dated like a game.
+function DeclinedHistoryRow({
+	request,
+	profilesById,
+	meId,
+	onPress,
+}: {
+	request: GameRequest
+	profilesById: Record<string, Profile>
+	meId: string | undefined
+	onPress: () => void
+}) {
+	const { colors } = useTheme()
+	const styles = useMemo(() => makeStyles(colors), [colors])
+	const names = [request.proposer, ...request.invited.map((i) => i.user)]
+		.map((id) => {
+			if (id === meId) return 'me'
+			return profilesById[id]?.username ?? '…'
+		})
+		.join(', ')
+	return (
+		<Pressable
+			onPress={onPress}
+			style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+		>
+			<View style={styles.historyRowText}>
+				<Text style={styles.rowPrimary} numberOfLines={1}>
+					{names}
+				</Text>
+				<Text style={styles.rowSecondary}>
+					{formatDate(request.created_at)} · Declined
 				</Text>
 			</View>
 			<Ionicons

@@ -197,5 +197,11 @@
 		"notes": [
 			"When you place both starting settlements in a row, each shows its order number and tapping either swaps them, instead of having to pick which was second before confirming."
 		]
+	},
+	{
+		"id": "2026-12-03.9",
+		"notes": [
+			"Declined game invites now move to History. If you sent the invite or had already accepted, it waits under Pending until you've opened it once."
+		]
 	}
 ]
