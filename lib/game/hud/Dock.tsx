@@ -476,6 +476,13 @@ function PrimaryAction() {
 	// so the decision has exactly one set of controls.
 	const deciding = phase.kind === 'roll' && !!phase.pending?.dice
 
+	// Whether this viewer is the one who acts in the current main-loop phase.
+	// `special_build` tracks its own queue; every other main-loop phase is the
+	// turn-holder's. Off-turn the primary control never changes shape with the
+	// phase (see below).
+	const activeForPhase =
+		phase.kind === 'special_build' ? isMySpecialBuild : isMyActiveTurn
+
 	// Pre-roll bonus buttons — only on your own roll.
 	const canRitual =
 		phase.kind === 'roll' &&
@@ -531,16 +538,28 @@ function PrimaryAction() {
 				</Text>
 			)}
 			{/* The phase's primary control, which stays put and disables itself
-			    off-turn. Neither the honk nudge nor the undo arrow is here —
-			    both belong to the line the status banner is showing rather than
-			    to your own turn (see `StatusBanner.tsx`). */}
-			{phase.kind === 'roll' ? (
+			    off-turn. Off-turn it never changes shape with the phase — it
+			    just reads "Roll", disabled, like the start of any turn — so
+			    only the acting viewer ever sees End turn / Done. Neither the
+			    honk nudge nor the undo arrow is here — both belong to the line
+			    the status banner is showing rather than to your own turn (see
+			    `StatusBanner.tsx`). */}
+			{!activeForPhase ? (
 				<Button
 					size="small"
 					style={styles.phaseButton}
 					onPress={onRoll}
-					loading={submitting && isMyActiveTurn && !deciding}
-					disabled={!isMyActiveTurn || forgerMustMove || deciding}
+					disabled
+				>
+					Roll
+				</Button>
+			) : phase.kind === 'roll' ? (
+				<Button
+					size="small"
+					style={styles.phaseButton}
+					onPress={onRoll}
+					loading={submitting && !deciding}
+					disabled={forgerMustMove || deciding}
 				>
 					Roll
 				</Button>
@@ -550,8 +569,7 @@ function PrimaryAction() {
 					variant="muted"
 					style={styles.phaseButton}
 					onPress={onEndTurn}
-					loading={submitting && isMyActiveTurn}
-					disabled={!isMyActiveTurn}
+					loading={submitting}
 				>
 					End turn
 				</Button>
@@ -560,10 +578,9 @@ function PrimaryAction() {
 					size="small"
 					style={styles.phaseButton}
 					onPress={onEndSpecialBuild}
-					loading={submitting && isMySpecialBuild}
-					disabled={!isMySpecialBuild}
+					loading={submitting}
 				>
-					Done building
+					Done
 				</Button>
 			)}
 		</View>
@@ -651,8 +668,8 @@ const styles = StyleSheet.create({
 		textAlign: 'right',
 	},
 	// Trade and the main-loop action column split the row evenly, so the phase
-	// button below stays the same width whether it says "Roll" or "Done
-	// building". Placement's column is left off it — it has no trade beside it
+	// button below stays the same width whether it says "Roll" or "End turn".
+	// Placement's column is left off it — it has no trade beside it
 	// and its confirm labels need the whole row.
 	// Longhand, not `flex: 1`: native Yoga and react-native-web resolve the
 	// shorthand's shrink/basis differently, and either slot growing to its

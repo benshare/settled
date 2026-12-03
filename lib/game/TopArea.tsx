@@ -582,7 +582,7 @@ function SpecialBuildBar({
 				)}
 				{isMe ? (
 					<Button onPress={onDone} loading={submitting}>
-						Done building
+						Done
 					</Button>
 				) : (
 					<HonkButton

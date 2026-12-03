@@ -178,5 +178,12 @@
 		"notes": [
 			"The Fence, Super City, Carpenter, Accountant and Investor build buttons now show just their icons, without labels."
 		]
+	},
+	{
+		"id": "2026-12-03.6",
+		"notes": [
+			"During a special build, your button now just says Done.",
+			"When it's not your turn, the main action button stays a disabled Roll instead of changing with the phase."
+		]
 	}
 ]
