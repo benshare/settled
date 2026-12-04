@@ -1,7 +1,13 @@
 import { Ionicons } from '@expo/vector-icons'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+	ActivityIndicator,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	Text,
+	View,
+} from 'react-native'
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
-import { Button } from '../modules/Button'
 import type { Profile } from '../stores/useProfileStore'
 import { colors, font, radius, shadow, spacing } from '../theme'
 import { RESOURCES, type Resource } from './board'
@@ -121,7 +127,8 @@ export function TradeBanner({
 
 // One offer within the strip: the swap (plus any accepter/rejection lines), with
 // its controls to the right — the proposer's ×, or an addressee's Accept over
-// Reject, sized so the stack fits the banner's height. The cell sizes to its
+// Reject, sized so the stack fits within the name + swap height and never makes
+// the banner taller. The cell sizes to its
 // content; the strip scrolls when the offers overflow.
 function TradeCell({
 	proposerName,
@@ -265,25 +272,19 @@ function TradeCell({
 							Waiting…
 						</Text>
 					) : (
-						<Button
-							size="small"
+						<ActionPill
+							label="Accept"
+							primary
 							onPress={onAccept}
-							disabled={!canAccept}
+							disabled={!canAccept || submitting}
 							loading={submitting}
-							style={styles.actionBtn}
-						>
-							Accept
-						</Button>
+						/>
 					)}
-					<Button
-						variant="secondary"
-						size="small"
+					<ActionPill
+						label={amWaiting ? 'Withdraw' : 'Reject'}
 						onPress={onReject}
 						disabled={submitting}
-						style={styles.actionBtn}
-					>
-						{amWaiting ? 'Withdraw' : 'Reject'}
-					</Button>
+					/>
 				</View>
 			)}
 
@@ -301,6 +302,48 @@ function TradeCell({
 				</Pressable>
 			)}
 		</View>
+	)
+}
+
+// The shared `Button` has no size this dense, so the cell's Accept / Reject are
+// their own pills; `hitSlop` restores a comfortable tap target.
+function ActionPill({
+	label,
+	primary = false,
+	onPress,
+	disabled,
+	loading = false,
+}: {
+	label: string
+	primary?: boolean
+	onPress: () => void
+	disabled: boolean
+	loading?: boolean
+}) {
+	const fg = primary ? colors.white : colors.text
+	return (
+		<Pressable
+			onPress={onPress}
+			disabled={disabled}
+			hitSlop={{ left: 6, right: 6 }}
+			style={({ pressed }) => [
+				styles.pill,
+				primary ? styles.pillPrimary : styles.pillSecondary,
+				disabled && styles.pillDisabled,
+				pressed && styles.pressed,
+			]}
+		>
+			{loading ? (
+				<ActivityIndicator size="small" color={fg} />
+			) : (
+				<Text
+					style={[styles.pillText, { color: fg }]}
+					numberOfLines={1}
+				>
+					{label}
+				</Text>
+			)}
+		</Pressable>
 	)
 }
 
@@ -477,10 +520,27 @@ const styles = StyleSheet.create({
 		gap: 4,
 		alignItems: 'stretch',
 	},
-	actionBtn: {
-		minHeight: 28,
-		paddingVertical: 0,
+	pill: {
+		height: 22,
 		paddingHorizontal: spacing.sm,
+		borderRadius: radius.sm,
+		alignItems: 'center',
+		justifyContent: 'center',
+	},
+	pillPrimary: {
+		backgroundColor: colors.brand,
+	},
+	pillSecondary: {
+		backgroundColor: colors.card,
+		borderWidth: 1,
+		borderColor: colors.border,
+	},
+	pillDisabled: {
+		opacity: 0.4,
+	},
+	pillText: {
+		fontSize: 12,
+		fontWeight: '600',
 	},
 	pressed: {
 		opacity: 0.7,

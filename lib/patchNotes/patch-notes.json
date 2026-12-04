@@ -265,5 +265,11 @@
 		"notes": [
 			"The trade banner is shorter: Accept and Reject now line up with the whole offer, including the proposer's name."
 		]
+	},
+	{
+		"id": "2026-12-04.3",
+		"notes": [
+			"Accept and Reject on a trade offer are smaller, so the trade banner is shorter still."
+		]
 	}
 ]
