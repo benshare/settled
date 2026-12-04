@@ -1254,9 +1254,20 @@ function gameSizeFor(playerCount: number): GameSize {
 // Resolved once, in handleRespond, onto `games.colors`. Nothing else on the
 // server reads colors, so this is the whole mirror.
 
-const COLOR_IDS = ['red', 'blue', 'orange', 'white', 'green', 'brown'] as const
+const COLOR_IDS = [
+	'red',
+	'blue',
+	'orange',
+	'white',
+	'green',
+	'brown',
+	'purple',
+] as const
 
 type ColorId = (typeof COLOR_IDS)[number]
+
+// Only assigned to a seat that ranked it, while any other color is free.
+const LAST_RESORT_COLORS: readonly ColorId[] = ['purple']
 
 function isColorId(value: unknown): value is ColorId {
 	return (COLOR_IDS as readonly unknown[]).includes(value)
@@ -1277,7 +1288,8 @@ function parseColorPrefs(raw: unknown): ColorId[] {
 // One distinct color per seat, same length and order as `prefs`. Walk the
 // rankings a depth at a time, hand each free color to its sole claimant (or a
 // random one of several), and let a seat whose choice is already gone fall
-// through to the next depth. Whoever is still empty-handed draws at random.
+// through to the next depth. Whoever is still empty-handed draws at random,
+// `LAST_RESORT_COLORS` only once the rest are gone.
 function resolveColorPreferences(
 	prefs: readonly (readonly ColorId[])[]
 ): ColorId[] {
@@ -1306,7 +1318,12 @@ function resolveColorPreferences(
 		}
 	}
 
-	const spare = shuffle(COLOR_IDS.filter((c) => !taken.has(c)))
+	// Popped from the end, so the last-resort colors sit at the front.
+	const free = COLOR_IDS.filter((c) => !taken.has(c))
+	const spare = [
+		...free.filter((c) => LAST_RESORT_COLORS.includes(c)),
+		...shuffle(free.filter((c) => !LAST_RESORT_COLORS.includes(c))),
+	]
 	for (let seat = 0; seat < assigned.length; seat++) {
 		if (assigned[seat] === null)
 			assigned[seat] = spare.pop() ?? COLOR_IDS[0]

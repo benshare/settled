@@ -1,5 +1,5 @@
-// Rank the six player colors. Pushed from Account rather than shown inline:
-// six drag rows and a ScrollView compete for the same vertical gesture, and a
+// Rank the player colors. Pushed from Account rather than shown inline:
+// seven drag rows and a ScrollView compete for the same vertical gesture, and a
 // full-height screen never has to scroll.
 //
 // It lives on the root stack, not in the tab group (as does `create-game`): a
@@ -164,8 +164,9 @@ export default function PlayerColorsScreen() {
 	)
 }
 
-// A stored ranking is always all six in practice, but a legacy or partial row
-// still has to render six rows — so pad the display with whatever is missing.
+// A stored ranking is usually complete, but a legacy or partial row (every
+// ranking saved before purple existed, for one) still has to render every row
+// — so pad the display with whatever is missing, which puts purple last.
 function fill(prefs: ColorId[]): ColorId[] {
 	return [...prefs, ...COLOR_IDS.filter((c) => !prefs.includes(c))]
 }

@@ -149,6 +149,7 @@ export const catanColors = {
 		white: '#FFFFFF',
 		green: '#43A047',
 		brown: '#6D4C41',
+		purple: '#7B1FA2',
 	} as Record<ColorId, string>,
 
 	pieceStroke: '#2B2B2B',

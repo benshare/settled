@@ -48,6 +48,13 @@ export type ColorId = (typeof COLOR_IDS)[number]
 All six are always available — 2-player games draw from the same six as
 6-player games. There is no `GameSize` variation here.
 
+**Purple** (`#7B1FA2`) was added later as a seventh id, appended last so the
+seat-index backfill never reaches it. It is a `LAST_RESORT_COLORS` entry: the
+random fill for unranked or exhausted seats draws every other free color first,
+so with tables capped at six a seat only ever gets purple by ranking it.
+Rankings saved before it existed don't contain it, which reads as "purple last"
+(the settings screen pads missing ids onto the end).
+
 ### 2.2 Profile column
 
 `profiles.color_prefs jsonb not null default '[]'::jsonb` — an ordered array of

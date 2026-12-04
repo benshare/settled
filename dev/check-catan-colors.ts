@@ -30,7 +30,7 @@ assert(parseColorPrefs(null).length === 0, 'null prefs → []')
 assert(parseColorPrefs('red').length === 0, 'non-array prefs → []')
 assert(parseColorPrefs([]).length === 0, 'empty prefs → []')
 assert(
-	parseColorPrefs(['purple', 'red', 7, null]).join() === 'red',
+	parseColorPrefs(['pink', 'red', 7, null]).join() === 'red',
 	'unknown entries are dropped, known ones kept in order'
 )
 assert(
@@ -167,6 +167,30 @@ for (let n = 1; n <= 6; n++) {
 	const out = resolveColorPreferences([['red'], ['red'], ['red']])
 	assert(new Set(out).size === 3, 'three seats wanting one color all resolve')
 	assert(out.filter((c) => c === 'red').length === 1, 'only one gets red')
+}
+
+// --- resolveColorPreferences: purple is last resort -------------------------
+
+// Never drawn for a seat that didn't rank it — even a full table of unranked
+// seats (six) exhausts the other colors first.
+{
+	for (let i = 0; i < 200; i++) {
+		const out = resolveColorPreferences(Array.from({ length: 6 }, () => []))
+		assert(
+			!out.includes('purple'),
+			`unranked seats never get purple (got ${out.join()})`
+		)
+	}
+	// Six identical pre-purple rankings still share out the original six.
+	const old: ColorId[] = ['red', 'blue', 'orange', 'white', 'green', 'brown']
+	const out = resolveColorPreferences(Array.from({ length: 6 }, () => old))
+	assert(!out.includes('purple'), 'legacy rankings never land on purple')
+}
+
+// Ranking it is enough to get it.
+{
+	const out = resolveColorPreferences([['purple'], ['red']])
+	assert(out[0] === 'purple', 'a seat that ranks purple first gets it')
 }
 
 // --- determinism -------------------------------------------------------------

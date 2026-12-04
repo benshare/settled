@@ -1,4 +1,4 @@
-// Pure rules for player colors: the six ids, the defensive reader for a
+// Pure rules for player colors: the seven ids, the defensive reader for a
 // profile's stored ranking, and the resolver that turns a table's rankings
 // into one distinct color per seat. No I/O; callable from UI helpers and
 // tests. Mirrored in the edge function, which runs the resolve at game start.
@@ -8,7 +8,9 @@
 
 // Order matters twice over: it is the arrangement the settings screen opens
 // on, and — as `games.colors` — the seat-index convention every game created
-// before color preferences existed was backfilled with.
+// before color preferences existed was backfilled with. Purple came later and
+// must stay last: it is a `LAST_RESORT_COLORS` entry, and the 6-seat backfill
+// never reaches it.
 export const COLOR_IDS = [
 	'red',
 	'blue',
@@ -16,11 +18,17 @@ export const COLOR_IDS = [
 	'white',
 	'green',
 	'brown',
+	'purple',
 ] as const
 
 export type ColorId = (typeof COLOR_IDS)[number]
 
 export const DEFAULT_COLOR_ORDER: readonly ColorId[] = COLOR_IDS
+
+// Never handed out at random while any other color is free — a seat only gets
+// one by ranking it (and winning it) explicitly. Tables cap at six, so in
+// practice an unranked purple is never assigned.
+export const LAST_RESORT_COLORS: readonly ColorId[] = ['purple']
 
 export const COLOR_LABELS: Record<ColorId, string> = {
 	red: 'Red',
@@ -29,6 +37,7 @@ export const COLOR_LABELS: Record<ColorId, string> = {
 	white: 'White',
 	green: 'Green',
 	brown: 'Brown',
+	purple: 'Purple',
 }
 
 export function isColorId(value: unknown): value is ColorId {
@@ -36,7 +45,7 @@ export function isColorId(value: unknown): value is ColorId {
 }
 
 // `profiles.color_prefs` is unvalidated JSON, so this keeps the known ids in
-// order and drops everything else. It deliberately does NOT pad to a full six:
+// order and drops everything else. It deliberately does NOT pad to a full set:
 // an empty result means "no preference", which `resolveColorPreferences`
 // answers with a random color rather than with the default order.
 export function parseColorPrefs(raw: unknown): ColorId[] {
@@ -54,7 +63,7 @@ export function parseColorPrefs(raw: unknown): ColorId[] {
 // to its sole claimant (or to a random one of several), and let anyone whose
 // choice at that depth is already gone fall through to the next depth. Seats
 // still empty-handed at the end — no ranking, or one that ran out — draw from
-// what's left at random.
+// what's left at random, `LAST_RESORT_COLORS` only once the rest are gone.
 //
 // `rng` is injectable so `dev/check-catan-colors.ts` can assert exact
 // outcomes; production passes `Math.random`.
@@ -88,10 +97,15 @@ export function resolveColorPreferences(
 		}
 	}
 
-	const spare = shuffle(
-		COLOR_IDS.filter((c) => !taken.has(c)),
-		rng
-	)
+	// Popped from the end, so the last-resort colors sit at the front.
+	const free = COLOR_IDS.filter((c) => !taken.has(c))
+	const spare = [
+		...free.filter((c) => LAST_RESORT_COLORS.includes(c)),
+		...shuffle(
+			free.filter((c) => !LAST_RESORT_COLORS.includes(c)),
+			rng
+		),
+	]
 	for (let seat = 0; seat < assigned.length; seat++) {
 		if (assigned[seat] === null)
 			assigned[seat] = spare.pop() ?? COLOR_IDS[0]

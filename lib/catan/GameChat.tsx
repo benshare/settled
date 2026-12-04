@@ -13,7 +13,7 @@
 //   — and only its bottom edge moves for the keyboard.
 
 import { Ionicons } from '@expo/vector-icons'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
 	FlatList,
 	Pressable,
@@ -25,7 +25,6 @@ import {
 } from 'react-native'
 import Animated, {
 	Easing,
-	runOnJS,
 	useAnimatedKeyboard,
 	useAnimatedStyle,
 	useSharedValue,
@@ -34,6 +33,7 @@ import Animated, {
 	withSequence,
 	withTiming,
 } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Avatar } from '../modules/Avatar'
 import { EmojiPicker } from '../modules/EmojiPicker'
 import { Modal } from '../modules/Modal'
@@ -77,19 +77,16 @@ const WAVE_HALF_MS = 300
 const WAVE_STAGGER_MS = 130
 const WAVE_RISE = 3
 
-// The tap-to-reveal send time expands and collapses rather than popping.
-const REVEAL_MS = 180
-
 // How long a jumped-to message (from a reply's quote) stays highlighted.
 const FLASH_MS = 1200
 
-// Long-press menu card: fixed so it can be placed above or below the bubble
-// without measuring it first.
-const MENU_HEIGHT = 2 * 44 + 2
-const MENU_WIDTH = 180
+// The tap menu's pill: fixed so it can be placed above (or, near the top of
+// the screen, below) the bubble without measuring it first.
+const MENU_BUTTON = 44
+const MENU_HEIGHT = MENU_BUTTON
 const MENU_GAP = spacing.sm
 
-// Where a long-pressed bubble sits on screen, in window coordinates.
+// Where a tapped bubble sits on screen, in window coordinates.
 type BubbleRect = { x: number; y: number; width: number; height: number }
 
 export function ChatButton({
@@ -176,7 +173,7 @@ export function ChatPanel({
 	const [draft, setDraft] = useState('')
 	// The message the composer is replying to, iMessage style.
 	const [replyTarget, setReplyingTo] = useState<ThreadMessage | null>(null)
-	// The long-pressed message and where its bubble is, while its menu is up.
+	// The tapped message and where its bubble is, while its menu is up.
 	const [menu, setMenu] = useState<{
 		message: ThreadMessage
 		rect: BubbleRect
@@ -329,7 +326,7 @@ export function ChatPanel({
 						inverted={inverted}
 						onRetry={retry}
 						onDiscard={discard}
-						onLongPress={(message, rect) =>
+						onOpenMenu={(message, rect) =>
 							setMenu({ message, rect })
 						}
 						onToggleReaction={toggleReaction}
@@ -397,8 +394,9 @@ export function ChatPanel({
 	)
 }
 
-// iMessage's long-press: the pressed bubble lifts over a dim, with the menu
-// beside it — below if there's room, above otherwise — on the bubble's side.
+// Tapping a bubble lifts it over a dim, with a pill of two icons — react on
+// the left, reply on the right — just above it on the bubble's side (below
+// when there's no room above), and the send time just under it.
 function MessageMenu({
 	menu,
 	mine,
@@ -412,13 +410,15 @@ function MessageMenu({
 	onReact: (message: ThreadMessage) => void
 	onReply: (message: ThreadMessage) => void
 }) {
-	const { width, height } = useWindowDimensions()
+	const { width } = useWindowDimensions()
+	const insets = useSafeAreaInsets()
 	if (!menu) return null
 	const { rect, message } = menu
-	const below = rect.y + rect.height + MENU_GAP + MENU_HEIGHT < height - 24
-	const top = below
-		? rect.y + rect.height + MENU_GAP
-		: Math.max(24, rect.y - MENU_GAP - MENU_HEIGHT)
+	const aboveTop = rect.y - MENU_GAP - MENU_HEIGHT
+	const top =
+		aboveTop >= insets.top + spacing.sm
+			? aboveTop
+			: rect.y + rect.height + MENU_GAP
 	const side = mine
 		? { right: Math.max(spacing.sm, width - rect.x - rect.width) }
 		: { left: Math.max(spacing.sm, rect.x) }
@@ -433,29 +433,36 @@ function MessageMenu({
 			<View
 				pointerEvents="none"
 				style={[
-					styles.bubble,
-					mine && styles.bubbleMine,
-					styles.menuPreview,
-					{
-						left: rect.x,
-						top: rect.y,
-						width: rect.width,
-						minHeight: rect.height,
-					},
+					styles.menuPreviewWrap,
+					mine && styles.menuPreviewWrapMine,
+					{ left: rect.x, top: rect.y, width: rect.width },
 				]}
 			>
-				<Text style={mine ? styles.bubbleTextMine : styles.bubbleText}>
-					{message.body}
+				<View
+					style={[
+						styles.bubble,
+						mine && styles.bubbleMine,
+						styles.menuPreview,
+						{ width: rect.width, minHeight: rect.height },
+					]}
+				>
+					<Text
+						style={mine ? styles.bubbleTextMine : styles.bubbleText}
+					>
+						{message.body}
+					</Text>
+				</View>
+				<Text style={styles.menuSentAt} numberOfLines={1}>
+					{sentAtLabel(message.created_at)}
 				</Text>
 			</View>
-			<View style={[styles.menuCard, { top }, side]}>
-				<MenuItem
+			<View style={[styles.menuPill, { top }, side]}>
+				<MenuButton
 					icon="happy-outline"
 					label="React"
 					onPress={() => onReact(message)}
 				/>
-				<View style={styles.menuDivider} />
-				<MenuItem
+				<MenuButton
 					icon="arrow-undo-outline"
 					label="Reply"
 					onPress={() => onReply(message)}
@@ -465,7 +472,7 @@ function MessageMenu({
 	)
 }
 
-function MenuItem({
+function MenuButton({
 	icon,
 	label,
 	onPress,
@@ -477,13 +484,13 @@ function MenuItem({
 	return (
 		<Pressable
 			onPress={onPress}
+			accessibilityLabel={label}
 			style={({ pressed }) => [
-				styles.menuItem,
-				pressed && styles.menuItemPressed,
+				styles.menuButton,
+				pressed && styles.menuButtonPressed,
 			]}
 		>
-			<Text style={styles.menuLabel}>{label}</Text>
-			<Ionicons name={icon} size={18} color={colors.text} />
+			<Ionicons name={icon} size={22} color={colors.text} />
 		</Pressable>
 	)
 }
@@ -528,7 +535,7 @@ function ChatBody({
 	inverted,
 	onRetry,
 	onDiscard,
-	onLongPress,
+	onOpenMenu,
 	onToggleReaction,
 	onAddReaction,
 	findMessage,
@@ -542,7 +549,7 @@ function ChatBody({
 	inverted: ThreadMessage[]
 	onRetry: (id: string) => void
 	onDiscard: (id: string) => void
-	onLongPress: (message: ThreadMessage, rect: BubbleRect) => void
+	onOpenMenu: (message: ThreadMessage, rect: BubbleRect) => void
 	onToggleReaction: (messageId: string, emoji: string) => void
 	onAddReaction: (messageId: string) => void
 	findMessage: (id: string) => ChatMessage | undefined
@@ -554,9 +561,6 @@ function ChatBody({
 	seatColors: readonly string[]
 	meId: string | undefined
 }) {
-	// The one message showing its exact send time. One at a time, so a tap
-	// elsewhere moves the detail rather than accumulating them.
-	const [revealedId, setRevealedId] = useState<string | null>(null)
 	// A message just jumped to from a reply's quote, briefly highlighted.
 	const [flashId, setFlashId] = useState<string | null>(null)
 	const listRef = useRef<FlatList<ThreadMessage>>(null)
@@ -617,7 +621,7 @@ function ChatBody({
 			style={styles.list}
 			contentContainerStyle={styles.listBody}
 			keyboardShouldPersistTaps="handled"
-			extraData={`${revealedId}|${flashId}`}
+			extraData={flashId}
 			// Rows vary in height, so a jump past the rendered window lands
 			// near the target first and then settles on it.
 			onScrollToIndexFailed={(info) => {
@@ -655,7 +659,6 @@ function ChatBody({
 							prev?.sender !== item.sender ||
 							!!item.reply_to
 						}
-						revealed={revealedId === item.id}
 						flashing={flashId === item.id}
 						parent={item.reply_to ? (parent ?? null) : undefined}
 						parentName={parent ? nameOf(parent.sender) : ''}
@@ -667,7 +670,7 @@ function ChatBody({
 							replies.length &&
 							jumpTo(replies[replies.length - 1])
 						}
-						onLongPress={(rect) => onLongPress(item, rect)}
+						onOpenMenu={(rect) => onOpenMenu(item, rect)}
 						onToggleReaction={(emoji) =>
 							onToggleReaction(item.id, emoji)
 						}
@@ -675,11 +678,6 @@ function ChatBody({
 						nameOf={nameOf}
 						onRetry={() => onRetry(item.id)}
 						onDiscard={() => onDiscard(item.id)}
-						onToggleReveal={() =>
-							setRevealedId((id) =>
-								id === item.id ? null : item.id
-							)
-						}
 						playerOrder={playerOrder}
 						profilesById={profilesById}
 						seatColors={seatColors}
@@ -831,18 +829,16 @@ function MessageRow({
 	message,
 	startsChunk,
 	startsRun,
-	revealed,
 	flashing,
 	parent,
 	parentName,
 	replyCount,
 	onJumpToParent,
 	onJumpToReplies,
-	onLongPress,
+	onOpenMenu,
 	onToggleReaction,
 	onAddReaction,
 	nameOf,
-	onToggleReveal,
 	onRetry,
 	onDiscard,
 	playerOrder,
@@ -857,8 +853,6 @@ function MessageRow({
 	// First message of a consecutive run by one sender, or of a time chunk: it
 	// carries the name header and the extra separation from the run above.
 	startsRun: boolean
-	// Showing the send time under the bubble (toggled by a tap).
-	revealed: boolean
 	// Just jumped to from a reply's quote.
 	flashing: boolean
 	// What this message replies to: undefined when it isn't a reply, null
@@ -869,11 +863,10 @@ function MessageRow({
 	replyCount: number
 	onJumpToParent: () => void
 	onJumpToReplies: () => void
-	onLongPress: (rect: BubbleRect) => void
+	onOpenMenu: (rect: BubbleRect) => void
 	onToggleReaction: (emoji: string) => void
 	onAddReaction: () => void
 	nameOf: (uid: string) => string
-	onToggleReveal: () => void
 	onRetry: () => void
 	onDiscard: () => void
 	playerOrder: string[]
@@ -889,11 +882,11 @@ function MessageRow({
 	const outgoing = message.outgoing
 	const bubbleRef = useRef<View>(null)
 
-	function longPress() {
+	function openMenu() {
 		// An unconfirmed send has no row to react or reply to yet.
 		if (outgoing) return
 		bubbleRef.current?.measureInWindow((x, y, width, height) =>
-			onLongPress({ x, y, width, height })
+			onOpenMenu({ x, y, width, height })
 		)
 	}
 
@@ -945,8 +938,8 @@ function MessageRow({
 				)}
 				<Pressable
 					ref={bubbleRef}
-					onPress={onToggleReveal}
-					onLongPress={longPress}
+					onPress={openMenu}
+					onLongPress={openMenu}
 					delayLongPress={350}
 					style={[
 						styles.bubble,
@@ -955,7 +948,7 @@ function MessageRow({
 						outgoing?.status === 'failed' && styles.bubbleFailed,
 						flashing && styles.bubbleFlash,
 					]}
-					accessibilityHint="Tap for the send time; long-press to react or reply"
+					accessibilityHint="Tap to react or reply"
 				>
 					<Text
 						style={mine ? styles.bubbleTextMine : styles.bubbleText}
@@ -986,11 +979,6 @@ function MessageRow({
 						</Text>
 					</Pressable>
 				)}
-				<Reveal open={revealed} alignEnd={mine}>
-					<Text style={styles.sentDetail}>
-						{sentAtLabel(message.created_at)}
-					</Text>
-				</Reveal>
 				{outgoing?.status === 'failed' && (
 					<View style={styles.failedLine}>
 						<Text style={styles.failedText} numberOfLines={2}>
@@ -1133,54 +1121,6 @@ function ReactionChips({
 	)
 }
 
-// Expands to its content's height and fades in; collapses the same way, then
-// unmounts. The content is laid out absolutely so it reports its natural height
-// while the clip around it is still animating up from zero.
-function Reveal({
-	open,
-	alignEnd,
-	children,
-}: {
-	open: boolean
-	alignEnd: boolean
-	children: ReactNode
-}) {
-	const [mounted, setMounted] = useState(open)
-	const [height, setHeight] = useState(0)
-	const progress = useSharedValue(open ? 1 : 0)
-
-	useEffect(() => {
-		// Every row mounts closed; don't run a no-op animation for each.
-		if (!open && progress.value === 0) return
-		if (open) setMounted(true)
-		progress.value = withTiming(
-			open ? 1 : 0,
-			{ duration: REVEAL_MS, easing: Easing.out(Easing.quad) },
-			(finished) => {
-				if (finished && !open) runOnJS(setMounted)(false)
-			}
-		)
-	}, [open, progress])
-
-	const style = useAnimatedStyle(() => ({
-		height: progress.value * height,
-		opacity: progress.value,
-	}))
-
-	if (!mounted) return null
-
-	return (
-		<Animated.View style={[styles.revealClip, style]}>
-			<View
-				style={[styles.revealContent, alignEnd && styles.revealEnd]}
-				onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-			>
-				{children}
-			</View>
-		</Animated.View>
-	)
-}
-
 const styles = StyleSheet.create({
 	// Third floating slot, stacked below BoardLegend (slot 0) and ActionLog
 	// (slot 1). Vertical anchor is applied inline (top vs. bottom).
@@ -1283,8 +1223,6 @@ const styles = StyleSheet.create({
 		fontSize: font.sm,
 		color: colors.textMuted,
 	},
-	// No `gap`: the reveal below the bubble is a 0-height child when closed,
-	// and a gap would jump 2px the moment it mounts. Spacing is per child.
 	row: {
 		alignItems: 'flex-start',
 	},
@@ -1304,26 +1242,6 @@ const styles = StyleSheet.create({
 		marginBottom: spacing.xs,
 		fontSize: font.xs,
 		fontWeight: '600',
-		color: colors.textMuted,
-	},
-	revealClip: {
-		alignSelf: 'stretch',
-		overflow: 'hidden',
-	},
-	revealContent: {
-		position: 'absolute',
-		top: 0,
-		left: 0,
-		right: 0,
-		alignItems: 'flex-start',
-	},
-	revealEnd: {
-		alignItems: 'flex-end',
-	},
-	sentDetail: {
-		paddingTop: 2,
-		paddingHorizontal: spacing.xs,
-		fontSize: font.xs,
 		color: colors.textMuted,
 	},
 	senderLine: {
@@ -1597,43 +1515,47 @@ const styles = StyleSheet.create({
 	reactionCountMine: {
 		color: colors.accent,
 	},
-	// --- Long-press menu ---
+	// --- Tap menu ---
 	menuBackdrop: {
 		backgroundColor: 'rgba(0,0,0,0.35)',
 	},
-	menuPreview: {
+	menuPreviewWrap: {
 		position: 'absolute',
+		alignItems: 'flex-start',
+	},
+	menuPreviewWrapMine: {
+		alignItems: 'flex-end',
+	},
+	menuPreview: {
 		maxWidth: undefined,
 		boxShadow: shadow.overlay,
 	},
-	menuCard: {
+	menuSentAt: {
+		paddingTop: spacing.xs,
+		paddingHorizontal: spacing.xs,
+		fontSize: font.xs,
+		fontWeight: '600',
+		color: '#FFFFFF',
+	},
+	menuPill: {
 		position: 'absolute',
-		width: MENU_WIDTH,
 		height: MENU_HEIGHT,
+		flexDirection: 'row',
 		backgroundColor: colors.card,
-		borderRadius: radius.md,
+		borderRadius: MENU_HEIGHT / 2,
 		borderWidth: 1,
 		borderColor: colors.border,
 		overflow: 'hidden',
 		boxShadow: shadow.overlay,
 	},
-	menuItem: {
-		height: 44,
-		flexDirection: 'row',
+	menuButton: {
+		width: MENU_BUTTON + spacing.xs,
+		height: MENU_BUTTON,
 		alignItems: 'center',
-		justifyContent: 'space-between',
-		paddingHorizontal: spacing.md,
+		justifyContent: 'center',
 	},
-	menuItemPressed: {
+	menuButtonPressed: {
 		backgroundColor: colors.cardAlt,
-	},
-	menuLabel: {
-		fontSize: font.base,
-		color: colors.text,
-	},
-	menuDivider: {
-		height: 1,
-		backgroundColor: colors.border,
 	},
 	pressed: {
 		opacity: 0.7,

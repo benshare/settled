@@ -356,10 +356,8 @@ Each row:
   message, iMessage style — "Today 3:42 PM", "Yesterday …", the weekday within
   the week, a short date beyond (with the year only when it isn't this one).
   The sender's name repeats after a header even if the same person resumes.
-- tapping a bubble reveals its send time beneath it in the header's format
-  minus "Today" ("3:42 PM", "Yesterday 3:42 PM", …), expanding and collapsing
-  with a height + fade animation; tapping again hides it. One message at a
-  time — tapping another moves it. A long press opens React / Reply (see
+- tapping a bubble opens its React / Reply menu, which also shows its send time
+  in the header's format minus "Today" ("3:42 PM", "Yesterday 3:42 PM", …) (see
   `.claude/specs/chat-reactions-replies.md`).
 
 A row's chunk header must be **inside the row's single root view**, not a

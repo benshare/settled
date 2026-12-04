@@ -1,16 +1,17 @@
 # Chat reactions and replies
 
-Long-pressing a chat bubble opens a small menu with two options, **React** and
-**Reply**. Builds on `.claude/specs/game-chat.md`.
+Tapping (or long-pressing) a chat bubble opens a small menu with two options,
+**React** and **Reply**. Builds on `.claude/specs/game-chat.md`.
 
 ## Behaviour
 
-- **Long press** (any confirmed message, own or others'): the bubble lifts over a
-  dim, iMessage style, with a two-row menu beside it — below the bubble when
-  there's room, above otherwise, aligned to the bubble's side. Unconfirmed sends
-  (sending / failed) have no menu. Tap still toggles the send time.
+- **Tap** (any confirmed message, own or others'): the bubble lifts over a dim,
+  iMessage style, with its send time just beneath it and a rounded pill above
+  it — a smiley (react) on the left, a reply arrow on the right — aligned to the
+  bubble's side, dropping below the bubble only when there's no room above.
+  Unconfirmed sends (sending / failed) have no menu.
 - **React** opens a bottom-sheet emoji picker (`lib/modules/EmojiPicker.tsx`):
-  category tabs over a grid, recent picks first. A user may hold any number of
+  category tabs over a grid, recent picks first (remembered per device). A user may hold any number of
   _different_ emojis on one message; picking one they already hold removes it
   (the picker rings those).
 - **Reactions display** as chips tucked under the bubble, one per emoji in the

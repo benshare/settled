@@ -251,5 +251,13 @@
 		"notes": [
 			"Accept and Reject on a trade offer now sit to the right of the trade, so the trade banner stays compact."
 		]
+	},
+	{
+		"id": "2026-12-04.1",
+		"notes": [
+			"Purple is now a player color. You'll only get it if you rank it in your color preferences.",
+			"Tap a chat message to react or reply; the menu is now a small bubble above the message, and it shows when the message was sent.",
+			"The emoji picker now remembers your recent emojis between launches and shows them first."
+		]
 	}
 ]
