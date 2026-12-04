@@ -409,9 +409,11 @@ const styles = StyleSheet.create({
 		backgroundColor: colors.border,
 		marginHorizontal: spacing.sm,
 	},
+	// Bottom-aligned so the controls sit level with the resource chips rather
+	// than floating beside the chips' labels.
 	cell: {
 		flexDirection: 'row',
-		alignItems: 'center',
+		alignItems: 'flex-end',
 		gap: spacing.sm,
 	},
 	cellContent: {
@@ -516,7 +518,7 @@ const styles = StyleSheet.create({
 		gap: 4,
 	},
 	pill: {
-		height: 22,
+		height: 19,
 		paddingHorizontal: spacing.sm,
 		borderRadius: radius.sm,
 		alignItems: 'center',
@@ -534,7 +536,7 @@ const styles = StyleSheet.create({
 		opacity: 0.4,
 	},
 	pillText: {
-		fontSize: 12,
+		fontSize: 11,
 		fontWeight: '600',
 	},
 	pressed: {
