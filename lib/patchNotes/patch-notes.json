@@ -259,5 +259,11 @@
 			"Tap a chat message to react or reply; the menu is now a small bubble above the message, and it shows when the message was sent.",
 			"The emoji picker now remembers your recent emojis between launches and shows them first."
 		]
+	},
+	{
+		"id": "2026-12-04.2",
+		"notes": [
+			"The trade banner is shorter: Accept and Reject now line up with the whole offer, including the proposer's name."
+		]
 	}
 ]
