@@ -259,5 +259,11 @@
 			"Tap a chat message to react or reply; the menu is now a small bubble above the message, and it shows when the message was sent.",
 			"The emoji picker now remembers your recent emojis between launches and shows them first."
 		]
+	},
+	{
+		"id": "2026-12-04.2",
+		"notes": [
+			"A caravaner's roads and buildings on another player's pieces now show up on the board."
+		]
 	}
 ]

@@ -339,6 +339,11 @@ function rowToState(row: Record<string, unknown>): BoardState {
 		ports: (row.ports as GameState['ports']) ?? [],
 		fenceTokens:
 			(row.fence_tokens as GameState['fenceTokens']) ?? undefined,
+		caravanVertices:
+			(row.caravan_vertices as GameState['caravanVertices']) ??
+			undefined,
+		caravanEdges:
+			(row.caravan_edges as GameState['caravanEdges']) ?? undefined,
 		devDeck: (row.dev_deck as GameState['devDeck']) ?? [],
 		largestArmy: (row.largest_army as GameState['largestArmy']) ?? null,
 		longestRoad: (row.longest_road as GameState['longestRoad']) ?? null,
