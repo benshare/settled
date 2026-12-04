@@ -1,7 +1,13 @@
 import { Ionicons } from '@expo/vector-icons'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+	ActivityIndicator,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	Text,
+	View,
+} from 'react-native'
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
-import { Button } from '../modules/Button'
 import type { Profile } from '../stores/useProfileStore'
 import { colors, font, radius, shadow, spacing } from '../theme'
 import { RESOURCES, type Resource } from './board'
@@ -28,8 +34,8 @@ const EMPTY_RESOURCES: ResourceHand = {
 
 // One banner holding every open trade offer, shown at the top of the board.
 // All open offers belong to one proposer (the turn-holder), so the proposer is
-// named once and the offers themselves scroll horizontally as a strip of cells,
-// each with its own controls — the proposer's × to cancel, an addressee's
+// named once above the strip, and the offers scroll horizontally as a strip of
+// cells, each with its own controls — the proposer's × to cancel, an addressee's
 // Accept / Reject. `offers` arrives already ordered for the viewer (offers they
 // can act on first); a player who rejected an offer no longer sees it.
 //
@@ -121,8 +127,9 @@ export function TradeBanner({
 }
 
 // One offer within the strip: the swap (plus any accepter/rejection lines), with
-// its controls to the right — the proposer's ×, or an addressee's Accept over
-// Reject, sized so the stack fits the banner's height. The cell sizes to its
+// its controls to the right — the proposer's ×, or an addressee's Accept and
+// Reject side by side, sized to sit within the swap row's height so they never
+// make the banner taller. The cell sizes to its
 // content; the strip scrolls when the offers overflow.
 function TradeCell({
 	offer,
@@ -259,25 +266,19 @@ function TradeCell({
 							Waiting…
 						</Text>
 					) : (
-						<Button
-							size="small"
+						<ActionPill
+							label="Accept"
+							primary
 							onPress={onAccept}
-							disabled={!canAccept}
+							disabled={!canAccept || submitting}
 							loading={submitting}
-							style={styles.actionBtn}
-						>
-							Accept
-						</Button>
+						/>
 					)}
-					<Button
-						variant="secondary"
-						size="small"
+					<ActionPill
+						label={amWaiting ? 'Withdraw' : 'Reject'}
 						onPress={onReject}
 						disabled={submitting}
-						style={styles.actionBtn}
-					>
-						{amWaiting ? 'Withdraw' : 'Reject'}
-					</Button>
+					/>
 				</View>
 			)}
 
@@ -295,6 +296,48 @@ function TradeCell({
 				</Pressable>
 			)}
 		</View>
+	)
+}
+
+// The shared `Button` has no size this dense, so the cell's Accept / Reject are
+// their own pills; `hitSlop` restores a comfortable tap target.
+function ActionPill({
+	label,
+	primary = false,
+	onPress,
+	disabled,
+	loading = false,
+}: {
+	label: string
+	primary?: boolean
+	onPress: () => void
+	disabled: boolean
+	loading?: boolean
+}) {
+	const fg = primary ? colors.white : colors.text
+	return (
+		<Pressable
+			onPress={onPress}
+			disabled={disabled}
+			hitSlop={{ top: 6, bottom: 6 }}
+			style={({ pressed }) => [
+				styles.pill,
+				primary ? styles.pillPrimary : styles.pillSecondary,
+				disabled && styles.pillDisabled,
+				pressed && styles.pressed,
+			]}
+		>
+			{loading ? (
+				<ActivityIndicator size="small" color={fg} />
+			) : (
+				<Text
+					style={[styles.pillText, { color: fg }]}
+					numberOfLines={1}
+				>
+					{label}
+				</Text>
+			)}
+		</Pressable>
 	)
 }
 
@@ -366,9 +409,11 @@ const styles = StyleSheet.create({
 		backgroundColor: colors.border,
 		marginHorizontal: spacing.sm,
 	},
+	// Bottom-aligned so the controls sit level with the resource chips rather
+	// than floating beside the chips' labels.
 	cell: {
 		flexDirection: 'row',
-		alignItems: 'center',
+		alignItems: 'flex-end',
 		gap: spacing.sm,
 	},
 	cellContent: {
@@ -469,13 +514,30 @@ const styles = StyleSheet.create({
 		borderColor: colors.border,
 	},
 	actions: {
+		flexDirection: 'row',
 		gap: 4,
-		alignItems: 'stretch',
 	},
-	actionBtn: {
-		minHeight: 28,
-		paddingVertical: 0,
+	pill: {
+		height: 19,
 		paddingHorizontal: spacing.sm,
+		borderRadius: radius.sm,
+		alignItems: 'center',
+		justifyContent: 'center',
+	},
+	pillPrimary: {
+		backgroundColor: colors.brand,
+	},
+	pillSecondary: {
+		backgroundColor: colors.card,
+		borderWidth: 1,
+		borderColor: colors.border,
+	},
+	pillDisabled: {
+		opacity: 0.4,
+	},
+	pillText: {
+		fontSize: 11,
+		fontWeight: '600',
 	},
 	pressed: {
 		opacity: 0.7,

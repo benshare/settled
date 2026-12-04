@@ -265,5 +265,11 @@
 		"notes": [
 			"A caravaner's roads and buildings on another player's pieces now show up on the board."
 		]
+	},
+	{
+		"id": "2026-12-04.3",
+		"notes": [
+			"Accept and Reject on a trade offer are smaller and sit side by side in line with the trade, so the trade banner takes up less space."
+		]
 	}
 ]
