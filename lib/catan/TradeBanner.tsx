@@ -34,9 +34,8 @@ const EMPTY_RESOURCES: ResourceHand = {
 
 // One banner holding every open trade offer, shown at the top of the board.
 // All open offers belong to one proposer (the turn-holder), so the proposer is
-// named once, atop the first cell (not above the strip, so that cell's controls
-// span name + swap rather than stacking under the name), and the offers scroll
-// horizontally as a strip of cells, each with its own controls — the proposer's × to cancel, an addressee's
+// named once above the strip, and the offers scroll horizontally as a strip of
+// cells, each with its own controls — the proposer's × to cancel, an addressee's
 // Accept / Reject. `offers` arrives already ordered for the viewer (offers they
 // can act on first); a player who rejected an offer no longer sees it.
 //
@@ -94,6 +93,9 @@ export function TradeBanner({
 			exiting={BANNER_OUT}
 			style={[styles.banner, { borderLeftColor: fromColor }]}
 		>
+			<Text style={styles.proposer} numberOfLines={1}>
+				{fromName}
+			</Text>
 			<ScrollView
 				horizontal
 				showsHorizontalScrollIndicator={multiple}
@@ -104,7 +106,6 @@ export function TradeBanner({
 					<View key={offer.id} style={styles.cellWrap}>
 						{i > 0 && <View style={styles.divider} />}
 						<TradeCell
-							proposerName={i === 0 ? fromName : undefined}
 							offer={offer}
 							meIdx={meIdx}
 							myHand={myHand}
@@ -126,12 +127,11 @@ export function TradeBanner({
 }
 
 // One offer within the strip: the swap (plus any accepter/rejection lines), with
-// its controls to the right — the proposer's ×, or an addressee's Accept over
-// Reject, sized so the stack fits within the name + swap height and never makes
-// the banner taller. The cell sizes to its
+// its controls to the right — the proposer's ×, or an addressee's Accept and
+// Reject side by side, sized to sit within the swap row's height so they never
+// make the banner taller. The cell sizes to its
 // content; the strip scrolls when the offers overflow.
 function TradeCell({
-	proposerName,
 	offer,
 	meIdx,
 	myHand,
@@ -145,7 +145,6 @@ function TradeCell({
 	onCancel,
 	onReject,
 }: {
-	proposerName?: string
 	offer: TradeOffer
 	meIdx: number
 	myHand: ResourceHand | null
@@ -189,11 +188,6 @@ function TradeCell({
 	return (
 		<View style={styles.cell}>
 			<View style={styles.cellContent}>
-				{proposerName !== undefined && (
-					<Text style={styles.proposer} numberOfLines={1}>
-						{proposerName}
-					</Text>
-				)}
 				{allRejected ? (
 					<Text style={styles.terminal} numberOfLines={1}>
 						Rejected by everyone
@@ -325,7 +319,7 @@ function ActionPill({
 		<Pressable
 			onPress={onPress}
 			disabled={disabled}
-			hitSlop={{ left: 6, right: 6 }}
+			hitSlop={{ top: 6, bottom: 6 }}
 			style={({ pressed }) => [
 				styles.pill,
 				primary ? styles.pillPrimary : styles.pillSecondary,
@@ -384,6 +378,7 @@ const SHORT: Record<Resource, string> = {
 
 const styles = StyleSheet.create({
 	banner: {
+		gap: 4,
 		marginHorizontal: spacing.md,
 		marginTop: spacing.sm,
 		padding: spacing.sm,
@@ -517,8 +512,8 @@ const styles = StyleSheet.create({
 		borderColor: colors.border,
 	},
 	actions: {
+		flexDirection: 'row',
 		gap: 4,
-		alignItems: 'stretch',
 	},
 	pill: {
 		height: 22,
