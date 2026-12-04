@@ -404,6 +404,7 @@ export type Database = {
           ports: Json | null
           robber: string
           round: number
+          turn_batch_undo: Json | null
           updated_at: string
           variant: string
           vertices: Json
@@ -425,6 +426,7 @@ export type Database = {
           ports?: Json | null
           robber: string
           round: number
+          turn_batch_undo?: Json | null
           updated_at?: string
           variant: string
           vertices?: Json
@@ -446,6 +448,7 @@ export type Database = {
           ports?: Json | null
           robber?: string
           round?: number
+          turn_batch_undo?: Json | null
           updated_at?: string
           variant?: string
           vertices?: Json

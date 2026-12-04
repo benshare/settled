@@ -15,6 +15,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { create } from 'zustand'
 import type { GameState } from '../catan/types'
+import type { Tables } from '../database-types'
 import { onAnyGameMutated } from '../gameSync'
 import { uniqueTopic } from '../realtime'
 import { supabase } from '../supabase'
@@ -326,30 +327,54 @@ function isPartialStateRow(row: Record<string, unknown>): boolean {
 	)
 }
 
+// Every `game_states` column → the BoardState field it loads into, with the
+// fallback for a null/absent value, or `null` for a column the client
+// deliberately doesn't load. Typed against the generated row so that a new
+// column (once `npm run types` has run) fails `tsc` here until it's mapped
+// or skipped. A column silently left out once hid every caravaner piece.
+const COLUMNS = {
+	game_id: null,
+	updated_at: null, // read separately, as the resync stamp
+	turn_batch_undo: null, // server-only; the client gets it via end_turn_undo
+	variant: { key: 'variant' },
+	hexes: { key: 'hexes' },
+	vertices: { key: 'vertices' },
+	edges: { key: 'edges' },
+	players: { key: 'players' },
+	phase: { key: 'phase' },
+	current_turn: { key: 'currentTurn', fallback: null },
+	robber: { key: 'robber' },
+	ports: { key: 'ports', fallback: [] },
+	fence_tokens: { key: 'fenceTokens' },
+	caravan_vertices: { key: 'caravanVertices' },
+	caravan_edges: { key: 'caravanEdges' },
+	dev_deck: { key: 'devDeck', fallback: [] },
+	largest_army: { key: 'largestArmy', fallback: null },
+	longest_road: { key: 'longestRoad', fallback: null },
+	round: { key: 'round', fallback: 0 },
+	end_turn_undo: { key: 'endTurnUndo', fallback: null },
+} as const satisfies Record<
+	keyof Tables<'game_states'>,
+	{ key: keyof BoardState; fallback?: unknown } | null
+>
+
+// The reverse direction: every BoardState field must be fed by some column.
+type MappedKeys = NonNullable<(typeof COLUMNS)[keyof typeof COLUMNS]>['key']
+const allFieldsMapped: Exclude<keyof BoardState, MappedKeys> extends never
+	? true
+	: Exclude<keyof BoardState, MappedKeys> = true
+void allFieldsMapped
+
 function rowToState(row: Record<string, unknown>): BoardState {
-	return {
-		variant: row.variant as GameState['variant'],
-		hexes: row.hexes as GameState['hexes'],
-		vertices: row.vertices as GameState['vertices'],
-		edges: row.edges as GameState['edges'],
-		players: row.players as GameState['players'],
-		phase: row.phase as GameState['phase'],
-		currentTurn: (row.current_turn as number | null) ?? null,
-		robber: row.robber as GameState['robber'],
-		ports: (row.ports as GameState['ports']) ?? [],
-		fenceTokens:
-			(row.fence_tokens as GameState['fenceTokens']) ?? undefined,
-		caravanVertices:
-			(row.caravan_vertices as GameState['caravanVertices']) ??
-			undefined,
-		caravanEdges:
-			(row.caravan_edges as GameState['caravanEdges']) ?? undefined,
-		devDeck: (row.dev_deck as GameState['devDeck']) ?? [],
-		largestArmy: (row.largest_army as GameState['largestArmy']) ?? null,
-		longestRoad: (row.longest_road as GameState['longestRoad']) ?? null,
-		round: (row.round as GameState['round']) ?? 0,
-		endTurnUndo: (row.end_turn_undo as GameState['endTurnUndo']) ?? null,
+	const state: Record<string, unknown> = {}
+	for (const [column, spec] of Object.entries(COLUMNS)) {
+		if (!spec) continue
+		const fallback = 'fallback' in spec ? spec.fallback : undefined
+		// A fresh array per row, never the shared readonly literal.
+		state[spec.key] =
+			row[column] ?? (Array.isArray(fallback) ? [...fallback] : fallback)
 	}
+	return state as BoardState
 }
 
 export const gameStatesStoreRegistration: AutoLoadedStore = {
