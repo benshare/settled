@@ -7,15 +7,16 @@ silently cost haunt players their spot (game `5f0e8aa2`).
 ## Rule
 
 A haunt spot triggers the moment **the spot itself or any neighbor** gets a
-building — by anyone, including the haunt player. The ghost spawns on the spot
+building by **another player** — the haunt player's own builds never trigger
+it (revised 2026-12; originally anyone's build counted). The ghost spawns on the spot
 and coexists with whatever building is (or later gets) built there. Ghosts are
 fully non-interfering: they never block the distance rule, road chaining, or
 building on their own corner.
 
 Consequences:
 
-- Own spot built on → the haunt player gets both the settlement and the ghost
-  there (double production from that corner). Intended.
+- Own build on or next to a spot → nothing; the spot stays pending and can
+  still trigger if another player later builds on a free neighbor.
 - A ghost corner can be built on by anyone; the ghost stays.
 - No more chain spawns: ghosts don't make neighbors unbuildable, so a ghost
   never triggers another spot. `resolveHauntGhosts` becomes a single pass.

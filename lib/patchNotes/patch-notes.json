@@ -271,5 +271,13 @@
 		"notes": [
 			"Accept and Reject on a trade offer are smaller and sit side by side in line with the trade, so the trade banner takes up less space."
 		]
+	},
+	{
+		"id": "2026-12-05.1",
+		"notes": [
+			"Haunt spots now only turn into ghosts when another player builds on or next to them; your own builds no longer trigger them.",
+			"When a monk has only one way to keep its gathered cards, they're kept automatically instead of asking.",
+			"The log line for a monk's kept cards is shorter."
+		]
 	}
 ]

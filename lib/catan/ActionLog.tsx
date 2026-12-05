@@ -719,10 +719,7 @@ export function describeEvent(e: GameEvent, ctx: LogContext): LogLine | null {
 			}
 		case 'monk_kept':
 			return {
-				text: `${who(e.player)} kept half of ${possessive(
-					e.player,
-					ctx
-				)} gathered resources (monk)`,
+				text: `${who(e.player)} received cards from monk`,
 				player: e.player,
 				detail: [{ label: 'Kept', text: handText(e.keep) }],
 			}

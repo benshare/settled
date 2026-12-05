@@ -3830,7 +3830,7 @@ function magicDiscardCount(
 }
 
 // Haunt. Mirrors lib/catan/bonus.resolveHauntGhosts: a spot spawns its ghost
-// once the spot itself or any neighbor holds a building (anyone's).
+// once the spot itself or any neighbor holds another player's building.
 const HAUNT_SPOT_COUNT = 2
 
 function resolveHauntGhosts(state: GameState): {
@@ -3839,9 +3839,13 @@ function resolveHauntGhosts(state: GameState): {
 } {
 	const board = boardFor(state.variant)
 	const spawned: { player: number; vertex: Vertex }[] = []
-	const occupied = (v: Vertex) => !!state.vertices[v]?.occupied
 	const players = state.players.map((p, idx) => {
 		if (p.bonus !== 'haunt' || !p.hauntSpots?.length) return p
+		// Only another player's building triggers a spot.
+		const occupied = (v: Vertex) => {
+			const vs = state.vertices[v]
+			return !!vs?.occupied && vs.player !== idx
+		}
 		const remaining: Vertex[] = []
 		const ghosts = [...(p.ghosts ?? [])]
 		for (const spot of p.hauntSpots) {
@@ -3880,6 +3884,15 @@ function isValidMonkKeep(pool: ResourceHand, keep: ResourceHand): boolean {
 		if (keep[r] > pool[r]) return false
 	}
 	return handTotal(keep) === monkKeepCount(pool)
+}
+
+// Mirrors lib/catan/bonus.forcedMonkKeep.
+function forcedMonkKeep(pool: ResourceHand): ResourceHand | null {
+	const kinds = RESOURCES.filter((r) => pool[r] > 0)
+	const count = monkKeepCount(pool)
+	if (count === handTotal(pool)) return { ...pool }
+	if (kinds.length !== 1) return null
+	return { ...emptyHand(), [kinds[0]]: count }
 }
 
 // mad_scientist
@@ -3965,22 +3978,40 @@ function isValidObeliskDiscard(
 // Monk: close the roller's capture window and, if any copies accrued, open the
 // keep-pick over them. Applied at every roll→main exit for the roller — their
 // own roll is the window's last capture, so it closes here whether they rolled
-// a number or a 7.
+// a number or a 7. A pick with only one possible keep is applied here instead
+// (its `monk_kept` pushed onto `events`), so the monk never sees a no-choice
+// prompt.
 function closeMonkWindowWrap(
 	phase: Phase,
 	players: PlayerState[],
-	rollerIdx: number
+	rollerIdx: number,
+	events: unknown[]
 ): { phase: Phase; players: PlayerState[] } {
 	if (!monkWindowOpen(players[rollerIdx])) return { phase, players }
 	const pool = players[rollerIdx].monkCopies ?? emptyHand()
+	const forced = handTotal(pool) > 0 ? forcedMonkKeep(pool) : null
 	const nextPlayers = players.map((p, i) => {
 		if (i !== rollerIdx) return p
 		const n = { ...p }
 		delete n.monkCollecting
 		delete n.monkCopies
+		if (forced) {
+			const r = { ...n.resources }
+			for (const x of RESOURCES) r[x] += forced[x]
+			n.resources = r
+		}
 		return n
 	})
 	if (handTotal(pool) <= 0) return { phase, players: nextPlayers }
+	if (forced) {
+		events.push({
+			kind: 'monk_kept',
+			player: rollerIdx,
+			keep: forced,
+			at: new Date().toISOString(),
+		})
+		return { phase, players: nextPlayers }
+	}
 	return {
 		phase: {
 			kind: 'monk_pick',
@@ -5789,7 +5820,7 @@ async function applyRollOutcome(
 				{ ...state, players: shepherdResult.players },
 				activeIdx
 			)
-			const rollEvents = [
+			const rollEvents: unknown[] = [
 				...nomadResult.events,
 				...investorResult.events,
 				...shepherdResult.events,
@@ -5818,7 +5849,8 @@ async function applyRollOutcome(
 			const monkWrap = closeMonkWindowWrap(
 				slotWrap.phase,
 				slotWrap.players,
-				activeIdx
+				activeIdx,
+				rollEvents
 			)
 			const nextPhase = monkWrap.phase
 			const stateUpdate: Record<string, unknown> = {
@@ -6156,7 +6188,12 @@ async function applyRollOutcome(
 		// Monk: the roller's own roll was the window's last capture — close it
 		// and open the keep-pick over the accumulated copies (a monk is never
 		// also a curio/forger/magician roller, so this wraps cleanly).
-		const monkWrap = closeMonkWindowWrap(nextPhase, nextPlayers, activeIdx)
+		const monkWrap = closeMonkWindowWrap(
+			nextPhase,
+			nextPlayers,
+			activeIdx,
+			events
+		)
 		nextPhase = monkWrap.phase
 		nextPlayers = monkWrap.players
 	}
@@ -10352,7 +10389,8 @@ async function exitRobberChain(
 		const monkWrap = closeMonkWindowWrap(
 			slotWrap.phase,
 			slotWrap.players,
-			roller
+			roller,
+			events
 		)
 		finalState = {
 			...finalState,

@@ -249,7 +249,7 @@ export const BONUS_POOL: readonly Bonus[] = [
 		id: 'haunt',
 		title: 'Haunt',
 		description:
-			'Start of game: secretly pick two buildable spots. If one becomes unbuildable, you get a ghost settlement there.',
+			'Start of game: secretly pick two buildable spots. When another player builds on or next to one, you get a ghost settlement there.',
 		clarifications: [
 			'Ghosts collect resources as normal but are worth no points.',
 			"Ghosts don't stop anyone building on or next to them.",

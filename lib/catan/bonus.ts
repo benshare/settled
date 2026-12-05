@@ -1058,8 +1058,8 @@ export function magicTargetRange(
 // --- Haunt ------------------------------------------------------------------
 //
 // Secretly pick two buildable vertices at post_placement. When a spot or any
-// neighbor gets a building (anyone's, including the haunt player's own), a
-// 0-VP ghost spawns there in `PlayerState.ghosts`, sharing the corner with
+// neighbor gets another player's building (the haunt player's own never
+// trigger it), a 0-VP ghost spawns there in `PlayerState.ghosts`, sharing the corner with
 // whatever is built on it. Ghosts never occupy a vertex, so they can't block
 // anything — and so can't trigger another spot.
 export const HAUNT_SPOT_COUNT = 2
@@ -1072,9 +1072,13 @@ export function resolveHauntGhosts(state: GameState): {
 } {
 	const board = boardFor(state.variant)
 	const spawned: { player: number; vertex: Vertex }[] = []
-	const occupied = (v: Vertex) => !!state.vertices[v]?.occupied
 	const players = state.players.map((p, idx) => {
 		if (p.bonus !== 'haunt' || !p.hauntSpots?.length) return p
+		// Only another player's building triggers a spot.
+		const occupied = (v: Vertex) => {
+			const vs = state.vertices[v]
+			return !!vs?.occupied && vs.player !== idx
+		}
 		const remaining: Vertex[] = []
 		const ghosts = [...(p.ghosts ?? [])]
 		for (const spot of p.hauntSpots) {
@@ -1155,6 +1159,19 @@ export function isValidMonkKeep(
 		if (keep[r] > pool[r]) return false
 	}
 	return handTotal(keep) === monkKeepCount(pool)
+}
+
+// The one valid keep when there is no choice to make (a single resource kind
+// in the pool, or a pool of one), else null. The server applies it at the
+// window's close instead of opening `monk_pick`.
+export function forcedMonkKeep(pool: ResourceHand): ResourceHand | null {
+	const kinds = RESOURCES.filter((r) => pool[r] > 0)
+	const count = monkKeepCount(pool)
+	if (count === handTotal(pool)) return { ...pool }
+	if (kinds.length !== 1) return null
+	const keep = { ...pool }
+	keep[kinds[0]] = count
+	return keep
 }
 
 // --- Mad Scientist ----------------------------------------------------------

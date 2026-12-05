@@ -90,6 +90,7 @@ import {
 	isValidObeliskDiscard,
 	madScientistWins,
 	monkKeepCount,
+	forcedMonkKeep,
 	monkWindowOpen,
 	obeliskCount,
 	OBELISK_DISCARD,
@@ -1917,9 +1918,30 @@ function testHaunt() {
 		'untouched spot kept'
 	)
 
-	// Direct build on a spot (by anyone, incl. the haunt player) → ghost
-	// shares the corner with the building, and both produce.
-	for (const builder of [1, 0]) {
+	// The haunt player's own build never triggers a spot, on it or next to it.
+	for (const at of [spot, neighbor]) {
+		const own: GameState = {
+			...s0,
+			players: s0.players.map((p, i) =>
+				i === 0 ? { ...p, hauntSpots: [spot] as Vertex[] } : p
+			),
+			vertices: {
+				[at]: {
+					occupied: true,
+					player: 0,
+					building: 'settlement',
+					placedTurn: 0,
+				},
+			},
+		}
+		const r = resolveHauntGhosts(own)
+		equal(r.spawned.length, 0, 'own build does not trigger')
+		equal(r.state.players[0].hauntSpots?.length, 1, 'spot kept')
+	}
+
+	// Direct build on a spot by another player → ghost shares the corner with
+	// the building, and both produce.
+	for (const builder of [1]) {
 		const s2: GameState = {
 			...s0,
 			players: s0.players.map((p, i) =>
@@ -1997,6 +2019,18 @@ function testMonk() {
 		ore: 0,
 	}
 	equal(monkKeepCount(pool), 3, '⌈5/2⌉ = 3')
+	equal(forcedMonkKeep(pool), null, 'mixed pool leaves a choice')
+	const z = { brick: 0, wood: 0, sheep: 0, wheat: 0, ore: 0 }
+	equal(
+		JSON.stringify(forcedMonkKeep({ ...z, ore: 5 })),
+		JSON.stringify({ ...z, ore: 3 }),
+		'single-kind pool is forced'
+	)
+	equal(
+		JSON.stringify(forcedMonkKeep({ ...z, wood: 1 })),
+		JSON.stringify({ ...z, wood: 1 }),
+		'pool of one is forced'
+	)
 	assert(
 		isValidMonkKeep(pool, {
 			brick: 2,
