@@ -72,7 +72,19 @@ export function winRoadsRequiredFor(
 	// The explorer's three free roads don't count toward nomadism. They always
 	// all get placed (the timeout sweep places any left owed), so raising the
 	// bar by three is the same as leaving them out of the count.
-	return bonus === 'explorer' ? 14 : 11
+	return bonus === 'explorer' ? 13 : 10
+}
+
+// Roads counted toward nomadism: those on the board plus the off-board roads
+// bought once the board had no legal spot left (`canBuildOffboardRoad`).
+export function nomadismRoadCountFor(
+	state: GameState,
+	playerIdx: number
+): number {
+	return (
+		roadCountFor(state, playerIdx) +
+		(state.players[playerIdx]?.offboardRoads ?? 0)
+	)
 }
 
 // --- Piece counts (live) ----------------------------------------------------

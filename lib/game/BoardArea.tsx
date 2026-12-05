@@ -105,6 +105,9 @@ export function BoardArea({
 		devBuyConfirmOpen,
 		setDevBuyConfirmOpen,
 		onConfirmDevCardBuy,
+		offboardRoadConfirmOpen,
+		setOffboardRoadConfirmOpen,
+		onConfirmOffboardRoad,
 		setPendingConfirm,
 		runPendingConfirm,
 		bonusSelectionData,
@@ -544,6 +547,14 @@ export function BoardArea({
 				submitting={submitting}
 				onConfirm={onConfirmDevCardBuy}
 				onCancel={() => setDevBuyConfirmOpen(false)}
+			/>
+			<ConfirmModal
+				visible={offboardRoadConfirmOpen}
+				title="No room for a road"
+				message="This will spend the resources of a road and count towards your nomadism road count, but it won't place a road on the board."
+				confirmLabel="Build"
+				onConfirm={onConfirmOffboardRoad}
+				onCancel={() => setOffboardRoadConfirmOpen(false)}
 			/>
 			{pendingConfirm && (
 				<ConfirmBar

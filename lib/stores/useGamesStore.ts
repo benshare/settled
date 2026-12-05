@@ -98,6 +98,8 @@ export type GameEvent =
 			coLocated?: boolean
 			at: string
 	  }
+	// Curse of Nomadism: a road paid for with no spot left on the board.
+	| { kind: 'offboard_road_built'; player: number; at: string }
 	| {
 			kind: 'settlement_built'
 			player: number

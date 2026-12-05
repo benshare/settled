@@ -33,6 +33,8 @@ import {
 	maxCitiesFor,
 	maxSettlementsFor,
 	roadCountFor,
+	nomadismRoadCountFor,
+	winRoadsRequiredFor,
 	cityCountFor,
 	settlementCountFor,
 	canPlaceUnderPower,
@@ -426,6 +428,26 @@ export function payableBuildRoadEdges(
 	return []
 }
 
+// Curse of Nomadism: once the board has no legal spot for one of your roads,
+// you may still pay for a road that counts toward the requirement without
+// being placed. Offered only while it could still matter (the requirement is
+// unmet). Floor and age limits are the caller's / reducer's concern, as for a
+// placed road.
+export function canBuildOffboardRoad(
+	state: GameState,
+	playerIdx: number
+): boolean {
+	const p = state.players[playerIdx]
+	if (!p || p.curse !== 'nomadism') return false
+	if (
+		nomadismRoadCountFor(state, playerIdx) >=
+		winRoadsRequiredFor(p.curse, p.bonus)
+	)
+		return false
+	if (!canAffordPurchase(p, 'road')) return false
+	return validBuildRoadEdges(state, playerIdx).length === 0
+}
+
 // --- Fences (fencer bonus only) ---------------------------------------------
 
 export function isValidBuildFenceEdge(
@@ -602,6 +624,7 @@ export function canTakeSpecialBuildAction(
 	if (state.config.extraBuild.portTrades && canMakeAnyBankTrade(state, idx))
 		return true
 	if (payableBuildRoadEdges(state, idx).length > 0) return true
+	if (canBuildOffboardRoad(state, idx)) return true
 	if (canBuildFence(state, idx)) return true
 	if (
 		canAffordPurchase(p, 'settlement') &&

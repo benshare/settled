@@ -14,7 +14,7 @@ import { canAffordPurchase, handSize, validBuildRoadEdges } from './build'
 import {
 	curseOf,
 	effectiveKnightsPlayed,
-	roadCountFor,
+	nomadismRoadCountFor,
 	winRoadsRequiredFor,
 } from './curses'
 import { DEV_CARD_POOL, DEV_DECK_COMPOSITION, type DevCardId } from './devCards'
@@ -164,14 +164,15 @@ export const VICTORY_VP = 10
 // First player (by index) who currently meets their victory conditions, or
 // null. "Meets" = totalVP ≥ bonus/curse-specific threshold (10 default,
 // 11 under ambition, 9 under thrill_seeker) AND, if cursed with nomadism,
-// ≥ 11 roads on the board.
+// ≥ 10 roads (off-board ones included).
 export function findWinner(state: GameState): number | null {
 	for (let i = 0; i < state.players.length; i++) {
 		const bonus = bonusOf(state, i)
 		const curse = curseOf(state, i)
 		if (totalVP(state, i) < winVPThresholdFor(bonus, curse)) continue
 		const roadsNeeded = winRoadsRequiredFor(curse, bonus)
-		if (roadsNeeded > 0 && roadCountFor(state, i) < roadsNeeded) continue
+		if (roadsNeeded > 0 && nomadismRoadCountFor(state, i) < roadsNeeded)
+			continue
 		return i
 	}
 	return null

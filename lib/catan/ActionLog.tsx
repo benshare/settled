@@ -47,6 +47,7 @@ const CATEGORIES = {
 		'settlement_placed',
 		'road_placed',
 		'road_built',
+		'offboard_road_built',
 		'settlement_built',
 		'city_built',
 		'build_super_city',
@@ -388,6 +389,11 @@ export function describeEvent(e: GameEvent, ctx: LogContext): LogLine | null {
 				text: `${who(e.player)} rolled ${e.total}`,
 				player: e.player,
 				detail: gainsDetail(e.gains, ctx),
+			}
+		case 'offboard_road_built':
+			return {
+				text: `${who(e.player)} built a road off the board (nomadism)`,
+				player: e.player,
 			}
 		case 'road_built':
 			return {

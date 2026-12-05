@@ -21,6 +21,7 @@ import { boardFor, RESOURCES } from './board'
 import {
 	applyCost,
 	canAfford,
+	canBuildOffboardRoad,
 	costSize,
 	deductHand,
 	isValidBuildCityVertex,
@@ -110,6 +111,8 @@ export function applyLocalAction(
 	switch (action.action) {
 		case 'build_road':
 			return applyBuildRoad(state, meIdx, action, at)
+		case 'build_offboard_road':
+			return applyBuildOffboardRoad(state, meIdx, action, at)
 		case 'build_settlement':
 			return applyBuildSettlement(state, meIdx, action, at)
 		case 'build_city':
@@ -372,6 +375,45 @@ function applyBuildRoad(
 		[{ kind: 'road_built', player: meIdx, edge, coLocated: coLocate, at }],
 		at,
 		{ recomputeRoads: true }
+	)
+}
+
+// Curse of Nomadism with no legal spot left: pay for a road that only bumps
+// the curse's count. Priced and age-capped exactly like a placed road.
+function applyBuildOffboardRoad(
+	state: GameState,
+	meIdx: number,
+	action: Extract<LocalAction, { action: 'build_offboard_road' }>,
+	at: string
+): ApplyResult {
+	const floor = buildFloor(state, meIdx, true)
+	if (floor) return { error: floor }
+	if (!canBuildOffboardRoad(state, meIdx))
+		return { error: 'off-board road not allowed' }
+	const meP = state.players[meIdx]
+	const cost = resolvePurchaseCost(
+		meP,
+		BUILD_COSTS.road,
+		!!action.use_bricklayer,
+		action.smith_swap ?? 0
+	)
+	if (!cost) return { error: 'insufficient resources' }
+	if (
+		!canSpendUnderAge(
+			meP,
+			costSize(cost),
+			gameSizeFor(state.players.length)
+		)
+	)
+		return { error: 'age limit reached this turn' }
+	const players = applyCost(state.players, meIdx, cost).map((p, i) =>
+		i === meIdx ? { ...p, offboardRoads: (p.offboardRoads ?? 0) + 1 } : p
+	)
+	return finish(
+		{ ...state, players },
+		[{ kind: 'offboard_road_built', player: meIdx, at }],
+		at,
+		{ recomputeRoads: false }
 	)
 }
 

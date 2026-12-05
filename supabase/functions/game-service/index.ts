@@ -758,6 +758,9 @@ type PlayerState = {
 	cardsSpentThisTurn?: number
 	// The last queued batch this seat committed (see lib/catan/types.ts).
 	lastBatchId?: string
+	// Curse of Nomadism: roads bought with no legal spot left (see
+	// lib/catan/types.ts).
+	offboardRoads?: number
 	// Bonus-specific sparse fields (see lib/catan/types.ts).
 	specialistResource?: Resource
 	rerolledThisTurn?: boolean
@@ -2170,7 +2173,15 @@ function winRoadsRequiredFor(
 	// The explorer's three free roads don't count toward nomadism. They always
 	// all get placed (the timeout sweep places any left owed), so raising the
 	// bar by three is the same as leaving them out of the count.
-	return bonus === 'explorer' ? 14 : 11
+	return bonus === 'explorer' ? 13 : 10
+}
+
+// Mirror of curses.nomadismRoadCountFor: board roads plus off-board ones.
+function nomadismRoadCountFor(state: GameState, playerIdx: number): number {
+	return (
+		roadCountFor(state, playerIdx) +
+		(state.players[playerIdx]?.offboardRoads ?? 0)
+	)
 }
 
 function roadCountFor(state: GameState, playerIdx: number): number {
@@ -2686,6 +2697,7 @@ function canTakeSpecialBuildActionSrv(state: GameState, idx: number): boolean {
 	if (state.config.extraBuild?.portTrades && canMakeAnyBankTrade(state, idx))
 		return true
 	if (payableBuildRoadEdges(state, idx).length > 0) return true
+	if (canBuildOffboardRoad(state, idx)) return true
 	if (canBuildFence(state, idx)) return true
 	if (
 		canAffordAnyCost(p, BUILD_COSTS.settlement) &&
@@ -3115,6 +3127,19 @@ function payableBuildRoadEdges(state: GameState, meIdx: number): Edge[] {
 			isOwnFence(state, e, meIdx)
 		)
 	return []
+}
+
+// Mirror of build.canBuildOffboardRoad.
+function canBuildOffboardRoad(state: GameState, playerIdx: number): boolean {
+	const p = state.players[playerIdx]
+	if (!p || p.curse !== 'nomadism') return false
+	if (
+		nomadismRoadCountFor(state, playerIdx) >=
+		winRoadsRequiredFor(p.curse, p.bonus)
+	)
+		return false
+	if (!canAffordAnyCost(p, BUILD_COSTS.road)) return false
+	return validBuildRoadEdges(state, playerIdx).length === 0
 }
 
 // --- Longest Road (must match lib/catan/longestRoad) -----------------------
@@ -4067,7 +4092,7 @@ function vpCardCountsByPlayer(state: GameState): Record<number, number> {
 // Returns the first player (by index) who meets their victory conditions,
 // or null. "Meets" = totalVP ≥ bonus/curse-specific VP threshold (10
 // default, 11 under ambition, 9 under thrill_seeker) AND, if cursed with
-// nomadism, ≥ 11 roads on the board. All VP (including hidden VP cards)
+// nomadism, ≥ 10 roads (off-board ones included). All VP (including hidden VP cards)
 // counts.
 function findWinner(state: GameState): number | null {
 	for (let i = 0; i < state.players.length; i++) {
@@ -4075,7 +4100,8 @@ function findWinner(state: GameState): number | null {
 		const curse = curseOf(state, i)
 		if (totalVP(state, i) < winVPThresholdFor(bonus, curse)) continue
 		const roadsNeeded = winRoadsRequiredFor(curse, bonus)
-		if (roadsNeeded > 0 && roadCountFor(state, i) < roadsNeeded) continue
+		if (roadsNeeded > 0 && nomadismRoadCountFor(state, i) < roadsNeeded)
+			continue
 		return i
 	}
 	return null
@@ -8485,6 +8511,11 @@ type LocalAction =
 			smith_swap?: number
 	  }
 	| {
+			action: 'build_offboard_road'
+			use_bricklayer?: boolean
+			smith_swap?: number
+	  }
+	| {
 			action: 'build_settlement'
 			vertex: Vertex
 			use_bricklayer?: boolean
@@ -8543,6 +8574,12 @@ function parseLocalAction(raw: unknown): LocalAction | null {
 						smith_swap: num(o.smith_swap),
 					}
 				: null
+		case 'build_offboard_road':
+			return {
+				action: 'build_offboard_road',
+				use_bricklayer: !!o.use_bricklayer,
+				smith_swap: num(o.smith_swap),
+			}
 		case 'build_settlement':
 			return vertex
 				? {
@@ -8698,6 +8735,8 @@ export function applyLocalAction(
 	switch (action.action) {
 		case 'build_road':
 			return applyBuildRoad(state, meIdx, action, at)
+		case 'build_offboard_road':
+			return applyBuildOffboardRoad(state, meIdx, action, at)
 		case 'build_settlement':
 			return applyBuildSettlement(state, meIdx, action, at)
 		case 'build_city':
@@ -8934,6 +8973,44 @@ function applyBuildRoad(
 		[{ kind: 'road_built', player: meIdx, edge, coLocated: coLocate, at }],
 		at,
 		{ recomputeRoads: true }
+	)
+}
+
+// Mirror of apply.applyBuildOffboardRoad.
+function applyBuildOffboardRoad(
+	state: GameState,
+	meIdx: number,
+	action: Extract<LocalAction, { action: 'build_offboard_road' }>,
+	at: string
+): ApplyResult {
+	const floor = buildFloor(state, meIdx, true)
+	if (floor) return { error: floor }
+	if (!canBuildOffboardRoad(state, meIdx))
+		return { error: 'off-board road not allowed' }
+	const meP = state.players[meIdx]
+	const cost = resolvePurchaseCost(
+		meP,
+		BUILD_COSTS.road,
+		!!action.use_bricklayer,
+		action.smith_swap ?? 0
+	)
+	if (!cost) return { error: 'insufficient resources' }
+	if (
+		!canSpendUnderAge(
+			meP,
+			costSize(cost),
+			gameSizeFor(state.players.length)
+		)
+	)
+		return { error: 'age limit reached this turn' }
+	const players = applyCost(state.players, meIdx, cost).map((p, i) =>
+		i === meIdx ? { ...p, offboardRoads: (p.offboardRoads ?? 0) + 1 } : p
+	)
+	return finish(
+		{ ...state, players },
+		[{ kind: 'offboard_road_built', player: meIdx, at }],
+		at,
+		{ recomputeRoads: false }
 	)
 }
 

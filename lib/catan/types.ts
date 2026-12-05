@@ -434,6 +434,10 @@ export type PlayerState = {
 	// moves have reached the row, and makes a resent batch a no-op. See
 	// `.claude/specs/queue-flush-and-persist.md`.
 	lastBatchId?: string
+	// Curse of Nomadism: roads bought with no legal spot left on the board.
+	// They count toward the curse's requirement and nothing else (not supply,
+	// not Longest Road). See `canBuildOffboardRoad`.
+	offboardRoads?: number
 	// --- Bonus-specific fields (sparse; only set when the owning bonus is
 	// present on this player).
 	//
@@ -873,6 +877,7 @@ export type EndTurnUndo = {
 // See `.claude/specs/local-action-queue.md`.
 export const UNDOABLE_ACTIONS = [
 	'build_road',
+	'build_offboard_road',
 	'build_settlement',
 	'build_city',
 	'build_super_city',
@@ -912,6 +917,11 @@ export type LocalAction =
 	| {
 			action: 'build_road'
 			edge: Edge
+			use_bricklayer?: boolean
+			smith_swap?: number
+	  }
+	| {
+			action: 'build_offboard_road'
 			use_bricklayer?: boolean
 			smith_swap?: number
 	  }

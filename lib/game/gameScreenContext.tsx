@@ -31,6 +31,7 @@ import {
 	canBuildFence,
 	handSize,
 	payableBuildRoadEdges,
+	canBuildOffboardRoad,
 	shouldUseBricklayer,
 	smithSwapFor,
 	validBuildCityVertices,
@@ -266,6 +267,10 @@ function useGameScreenState(gameId: string) {
 	)
 	const { confirmDevCardBuy } = playPrefs
 	const [devBuyConfirmOpen, setDevBuyConfirmOpen] = useState(false)
+	// Curse of Nomadism's off-board road explainer, shown before the first one
+	// a seat buys in a game.
+	const [offboardRoadConfirmOpen, setOffboardRoadConfirmOpen] =
+		useState(false)
 	const [pendingConfirm, setPendingConfirm] = useState<{
 		title: string
 		run: () => void | Promise<void>
@@ -1687,7 +1692,28 @@ function useGameScreenState(gameId: string) {
 	}
 
 	function onBuildToolSelect(tool: NonNullable<BoardToolChoice>) {
+		// Nomadism with no spot left: the road button buys an off-board road
+		// instead of arming a tool with nothing to pulse. The first one in a
+		// game (none bought yet, per the projection) explains itself first.
+		if (tool === 'road' && offboardRoadEnabled) {
+			selectBoardTool(null)
+			if ((myPlayer?.offboardRoads ?? 0) === 0)
+				setOffboardRoadConfirmOpen(true)
+			else onConfirmOffboardRoad()
+			return
+		}
 		selectBoardTool(buildTool === tool ? null : tool)
+	}
+
+	function onConfirmOffboardRoad() {
+		setOffboardRoadConfirmOpen(false)
+		if (!myPlayer) return
+		enqueue({
+			action: 'build_offboard_road',
+			...(myPlayer.bonus === 'smith'
+				? { smith_swap: smithSwapFor(myPlayer, 'road') }
+				: { use_bricklayer: shouldUseBricklayer(myPlayer, 'road') }),
+		})
 	}
 
 	function onBuildSpotSelect(sel: BuildSelection) {
@@ -1983,14 +2009,20 @@ function useGameScreenState(gameId: string) {
 			!!gameState && validBuildCityVertices(gameState, meIdx).length > 0,
 		dev_card: true,
 	}
+	const offboardRoadEnabled =
+		canBuildBasic &&
+		!!gameState &&
+		meIdx >= 0 &&
+		canBuildOffboardRoad(gameState, meIdx)
 	const buildEnabled = {
 		// A fencer short of Wood + Brick can still build — but only the 1-brick
 		// upgrade on their own fences, so gate on the payable set rather than
 		// the standard cost.
 		road:
-			canBuildBasic &&
-			!!gameState &&
-			payableBuildRoadEdges(gameState, meIdx).length > 0,
+			offboardRoadEnabled ||
+			(canBuildBasic &&
+				!!gameState &&
+				payableBuildRoadEdges(gameState, meIdx).length > 0),
 		settlement:
 			canBuildBasic &&
 			!!myPlayer &&
@@ -2323,6 +2355,9 @@ function useGameScreenState(gameId: string) {
 		devBuyConfirmOpen,
 		setDevBuyConfirmOpen,
 		onConfirmDevCardBuy,
+		offboardRoadConfirmOpen,
+		setOffboardRoadConfirmOpen,
+		onConfirmOffboardRoad,
 		setPendingConfirm,
 		runPendingConfirm,
 		hauntPicks,

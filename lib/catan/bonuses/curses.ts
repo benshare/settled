@@ -49,8 +49,10 @@ export const CURSE_POOL: readonly Curse[] = [
 	{
 		id: 'nomadism',
 		title: 'Curse of Nomadism',
-		description: 'You must build at least eleven roads to win.',
-		clarifications: [],
+		description: 'You must build at least ten roads to win.',
+		clarifications: [
+			'If no spot on the board is left for your road, you can still buy one: it counts toward the ten but is not placed.',
+		],
 		icon: 'footsteps-outline',
 		set: 'base',
 	},

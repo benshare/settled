@@ -13,6 +13,7 @@ import {
 	type CurseId,
 } from '../lib/catan/bonuses'
 import {
+	canBuildOffboardRoad,
 	canBuildMoreCities,
 	canBuildMoreRoads,
 	canBuildMoreSettlements,
@@ -367,12 +368,12 @@ function testAsceticismEffectiveCounts() {
 function testNomadismRoadRequirement() {
 	equal(
 		winRoadsRequiredFor('nomadism', undefined),
-		11,
-		'nomadism needs 11 roads'
+		10,
+		'nomadism needs 10 roads'
 	)
 	equal(
 		winRoadsRequiredFor('nomadism', 'explorer'),
-		14,
+		13,
 		"nomadism doesn't count the explorer's 3 free roads"
 	)
 	equal(
@@ -394,7 +395,7 @@ function testNomadismRoadRequirement() {
 			: p
 	)
 	equal(findWinner({ ...s, players }), null, 'no roads → no win')
-	// Add 11 roads → wins.
+	// Add 10 roads → wins.
 	const edges = { ...s.edges }
 	const edgeIds = [
 		'1A - 2B',
@@ -407,16 +408,65 @@ function testNomadismRoadRequirement() {
 		'2A - 3A',
 		'2B - 3B',
 		'2C - 3C',
-		'2D - 3D',
 	]
-	for (const eid of edgeIds) {
+	for (const eid of edgeIds.slice(0, 9)) {
 		edges[eid as keyof typeof edges] = {
 			occupied: true,
 			player: 0,
 			placedTurn: 0,
 		}
 	}
-	equal(findWinner({ ...s, players, edges }), 0, '10 VP + 11 roads → wins')
+	equal(
+		findWinner({ ...s, players, edges }),
+		null,
+		'10 VP + 9 roads → no win'
+	)
+	const withOffboard = players.map((p, i) =>
+		i === 0 ? { ...p, offboardRoads: 1 } : p
+	)
+	equal(
+		findWinner({ ...s, players: withOffboard, edges }),
+		0,
+		'10 VP + 9 board roads + 1 off-board road → wins'
+	)
+}
+
+// A seat with no legal road spot (here: nothing on the board to connect to)
+// can still buy an off-board road toward the count, until the count is met.
+function testNomadismOffboardRoad() {
+	const hand: ResourceHand = { brick: 1, wood: 1, sheep: 0, wheat: 0, ore: 0 }
+	const s0 = setCurse(baseState(), 0, 'nomadism')
+	const main: GameState = {
+		...s0,
+		players: s0.players.map((p, i) =>
+			i === 0 ? { ...p, resources: hand } : p
+		),
+		phase: { kind: 'main', roll: { d1: 3, d2: 4 } as never, trades: [] },
+		currentTurn: 0,
+	}
+	assert(canBuildOffboardRoad(main, 0), 'offered with no spot left')
+	const res = applyLocalAction(
+		main,
+		0,
+		{ action: 'build_offboard_road' },
+		't'
+	)
+	assert(!isApplyError(res), 'off-board road applies')
+	equal(res.state.players[0].offboardRoads, 1, 'counted')
+	equal(res.state.players[0].resources.brick, 0, 'brick paid')
+	equal(res.state.players[0].resources.wood, 0, 'wood paid')
+	assert(!canBuildOffboardRoad(res.state, 0), 'not without the resources')
+	assert(
+		!canBuildOffboardRoad(setCurse(main, 0, 'ambition'), 0),
+		'nomadism only'
+	)
+	const met = {
+		...main,
+		players: main.players.map((p, i) =>
+			i === 0 ? { ...p, offboardRoads: 10 } : p
+		),
+	}
+	assert(!canBuildOffboardRoad(met, 0), 'not once the count is met')
 }
 
 // --- avarice ----------------------------------------------------------------
@@ -844,6 +894,7 @@ const tests: [string, () => void][] = [
 	['elitism settlement cap', testElitismSettlementCap],
 	['asceticism effective counts', testAsceticismEffectiveCounts],
 	['nomadism road requirement', testNomadismRoadRequirement],
+	['nomadism off-board road', testNomadismOffboardRoad],
 	['avarice full hand discard', testAvariceFullHandDiscard],
 	['voluntary discard (avarice + age)', testVoluntaryDiscard],
 	['power pip caps', testPowerCaps],

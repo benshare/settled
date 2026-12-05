@@ -279,5 +279,12 @@
 			"When a monk has only one way to keep its gathered cards, they're kept automatically instead of asking.",
 			"The log line for a monk's kept cards is shorter."
 		]
+	},
+	{
+		"id": "2026-12-05.2",
+		"notes": [
+			"The Curse of Nomadism now needs ten roads instead of eleven.",
+			"With the Curse of Nomadism, if there's nowhere left on the board for your road you can still buy one: it counts toward your ten but isn't placed."
+		]
 	}
 ]

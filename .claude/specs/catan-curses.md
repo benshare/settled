@@ -11,7 +11,7 @@ Depends on: `catan-longest-road-and-victory.md` (Longest Road, Largest Army, `fi
 - `ambition` — need 11 VP to win
 - `elitism` — max 3 settlements currently on board before first city, max 2 after
 - `asceticism` — effective −2 for Longest Road, −1 for Largest Army
-- `nomadism` — must have ≥11 of your own roads on the board to win
+- `nomadism` — must have built ≥10 roads to win
 - `avarice` — on a rolled 7, if hand >7, discard everything
 - `power` — ≤3 pips per hex, ≤2 hexes at exactly 3 pips (settlement = 1, city = 2)
 - `compaction` — max 7 roads
@@ -35,7 +35,8 @@ Depends on: `catan-longest-road-and-victory.md` (Longest Road, Largest Army, `fi
 6. **Provinciality** — only ports + bank. Player trades unaffected.
 7. **Avarice** — trigger hand > 7 on a rolled 7; cursed player discards everything.
 8. **Curses gate initial placement** too. In practice only youth bites (power can't violate with 2 settlements on non-adjacent vertices).
-9. **Nomadism road count** = all of the player's roads on the board (includes the 2 initial-placement roads). Exception: the explorer's 3 free roads don't count, implemented as a threshold of 14 for an explorer (they always place all 3). The selection pane notes this when both are picked (`comboNoteFor`).
+9. **Nomadism road count** = all of the player's roads on the board (includes the 2 initial-placement roads) plus their **off-board roads**. Exception: the explorer's 3 free roads don't count, implemented as a threshold of 13 for an explorer (they always place all 3). The selection pane notes this when both are picked (`comboNoteFor`).
+    - **Off-board roads**: when a nomadism player has no legal road spot left, the road button stays enabled while they can pay for a road (and the count is still short). Tapping it queues `build_offboard_road` (undoable, priced and age-capped like a road), which spends the road's cost and bumps `PlayerState.offboardRoads` — counted only by `nomadismRoadCountFor`, never by supply, Longest Road or any other road read. The first one a seat buys in a game (`offboardRoads` still 0 in the projection) opens a confirm explaining that it won't be placed. Logged as `offboard_road_built`.
 10. **UI**: disabled button + curse icon badge in the top-right corner of the button (reusing the `cancelBadge` position from `BuildTradeBar`). Press on mobile / hover on web shows a tooltip with the curse name + reason. New `Tooltip` primitive in `lib/modules/Tooltip.tsx` (cross-platform: `Pressable` + `onHoverIn`/`onHoverOut` on web, long-press on mobile, dismisses on release).
 11. **Events**: log a curse-triggered event when a curse changed an outcome (avarice discard amount, asceticism Longest Road / Largest Army grant or miss). Skip the log when a build was simply blocked (the disabled button is the signal).
 12. Ship all 11.
@@ -52,7 +53,7 @@ Depends on: `catan-longest-road-and-victory.md` (Longest Road, Largest Army, `fi
     - `maxRoadsFor(curse): number` — 7 if compaction else 15
     - `maxSettlementsFor(curse, currentCities): number` — if elitism: `currentCities >= 1 ? 2 : 3`; else 5
     - `winVPThresholdFor(curse): number` — 11 if ambition, else 10
-    - `winRoadsRequiredFor(curse): number` — 11 if nomadism, else 0
+    - `winRoadsRequiredFor(curse): number` — 10 if nomadism, else 0
 - Power:
     - `hexPowerForPlayer(state, playerIdx, hex): number`
     - `countHexesAtMaxPower(state, playerIdx): number` — hexes where the player sits at exactly 3
@@ -89,7 +90,7 @@ Depends on: `catan-longest-road-and-victory.md` (Longest Road, Largest Army, `fi
 
 ### nomadism
 
-- `findWinner`: in addition to VP threshold, require road count ≥ `winRoadsRequiredFor(curse)`.
+- `findWinner`: in addition to VP threshold, require `nomadismRoadCountFor` ≥ `winRoadsRequiredFor(curse)`.
 
 ### avarice
 
