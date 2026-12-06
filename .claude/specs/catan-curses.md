@@ -13,7 +13,7 @@ Depends on: `catan-longest-road-and-victory.md` (Longest Road, Largest Army, `fi
 - `asceticism` — effective −2 for Longest Road, −1 for Largest Army
 - `nomadism` — must have built ≥10 roads to win
 - `avarice` — on a rolled 7, if hand >7, discard everything
-- `power` — ≤3 pips per hex, ≤2 hexes at exactly 3 pips (settlement = 1, city = 2, haunt ghost = −1)
+- `power` — ≤3 pips per hex, ≤2 hexes at exactly 3 pips (settlement = 1, city = 2, haunt ghost = 0)
 - `compaction` — max 7 roads
 - `provinciality` — cannot use ports; bank rate 5:1
 - `youth` — your buildings may not touch all 5 resource types

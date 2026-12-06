@@ -2329,9 +2329,9 @@ function hexPowerForPlayer(
 			if (pr.player === playerIdx) power += pr.base
 		}
 	}
-	// A haunt ghost is −1 power, not the +1 `producersAt` gives it.
+	// A haunt ghost counts 0 power, not the +1 `producersAt` gives it.
 	for (const g of state.players[playerIdx]?.ghosts ?? []) {
-		if ((vertices as readonly string[]).includes(g)) power -= 2
+		if ((vertices as readonly string[]).includes(g)) power -= 1
 	}
 	return power
 }
