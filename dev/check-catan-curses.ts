@@ -561,7 +561,9 @@ function testPowerCaps() {
 	const haunted: GameState = {
 		...s,
 		vertices: hauntedVertices,
-		players: s.players.map((p, i) => (i === 0 ? { ...p, ghosts: [adj[2]] } : p)),
+		players: s.players.map((p, i) =>
+			i === 0 ? { ...p, ghosts: [adj[2]] } : p
+		),
 	}
 	equal(hexPowerForPlayer(haunted, 0, '1A'), 2, 'city(2) + ghost(0) = 2')
 	assert(
