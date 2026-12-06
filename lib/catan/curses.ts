@@ -244,17 +244,23 @@ export const POWER_MAX_HEXES = 2
 
 // Sum of pips contributed to a single hex by a player's own buildings on that
 // hex's vertices. Settlement = 1, city = 2, super_city = 3. Robber presence
-// is ignored; this is a building-distribution metric, not a production metric.
+// is ignored; this is a building-distribution metric, not a production metric
+// Haunt ghosts count −1, so a ghost relieves the cap rather than filling it.
 export function hexPowerForPlayer(
 	state: GameState,
 	playerIdx: number,
 	hex: Hex
 ): number {
+	const vertices = boardFor(state.variant).adjacentVertices[hex]
 	let power = 0
-	for (const v of boardFor(state.variant).adjacentVertices[hex]) {
+	for (const v of vertices) {
 		for (const pr of producersAt(state, v)) {
 			if (pr.player === playerIdx) power += pr.base
 		}
+	}
+	// A haunt ghost is −1 power, not the +1 `producersAt` gives it.
+	for (const g of state.players[playerIdx]?.ghosts ?? []) {
+		if ((vertices as readonly string[]).includes(g)) power -= 2
 	}
 	return power
 }

@@ -326,8 +326,8 @@ DiceRoll }`.
     - Longest road: `longestRoadFor` treats a ghost as non-blocking — an
       opponent's trail passes through a ghost vertex as if empty (for the
       owner it never blocked anyway).
-    - Power curse pips: a ghost counts as a producing building (settlement =
-      pips) for its owner's power-pip total, since it produces resources.
+    - Power curse pips: a ghost counts **−1** toward its owner's power on each
+      adjacent hex (revised 2026-12; originally +1 like a settlement).
     - City upgrade: impossible — `isValidBuildCityVertex` requires
       `building === 'settlement'`, so ghosts are excluded automatically.
     - Steal: a ghost is an occupied vertex owned by the haunt player, so

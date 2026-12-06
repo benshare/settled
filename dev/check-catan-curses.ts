@@ -555,6 +555,18 @@ function testPowerCaps() {
 		!canPlaceUnderPower(loaded, 0, adj[4]),
 		'placing on a 3rd corner of 1A exceeds 3 pips'
 	)
+	// A haunt ghost on 1A is −1 power, which opens room for that settlement.
+	const haunted: GameState = {
+		...loaded,
+		players: loaded.players.map((p, i) =>
+			i === 0 ? { ...p, ghosts: [adj[2]] } : p
+		),
+	}
+	equal(hexPowerForPlayer(haunted, 0, '1A'), 2, 'ghost counts −1')
+	assert(
+		canPlaceUnderPower(haunted, 0, adj[4]),
+		'ghost relieves the cap for a 3rd corner'
+	)
 }
 
 // --- youth ------------------------------------------------------------------

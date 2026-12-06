@@ -2322,11 +2322,16 @@ function hexPowerForPlayer(
 	playerIdx: number,
 	hex: Hex
 ): number {
+	const vertices = boardFor(state.variant).adjacentVertices[hex]
 	let power = 0
-	for (const v of boardFor(state.variant).adjacentVertices[hex]) {
+	for (const v of vertices) {
 		for (const pr of producersAt(state, v)) {
 			if (pr.player === playerIdx) power += pr.base
 		}
+	}
+	// A haunt ghost is −1 power, not the +1 `producersAt` gives it.
+	for (const g of state.players[playerIdx]?.ghosts ?? []) {
+		if ((vertices as readonly string[]).includes(g)) power -= 2
 	}
 	return power
 }

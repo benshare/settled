@@ -286,5 +286,11 @@
 			"The Curse of Nomadism now needs ten roads instead of eleven.",
 			"With the Curse of Nomadism, if there's nowhere left on the board for your road you can still buy one: it counts toward your ten but isn't placed."
 		]
+	},
+	{
+		"id": "2026-12-06.1",
+		"notes": [
+			"With the Curse of Power, a haunt ghost now counts as −1 power on its hexes instead of +1."
+		]
 	}
 ]

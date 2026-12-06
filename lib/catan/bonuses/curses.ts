@@ -70,7 +70,7 @@ export const CURSE_POOL: readonly Curse[] = [
 		title: 'Curse of Power',
 		description:
 			'No hex can have more than three of your power, and at most two hexes can have three.',
-		clarifications: [],
+		clarifications: ['A haunt ghost counts as −1 power.'],
 		icon: 'flash-outline',
 		set: 'base',
 	},
