@@ -1074,10 +1074,13 @@ export function resolveHauntGhosts(state: GameState): {
 	const spawned: { player: number; vertex: Vertex }[] = []
 	const players = state.players.map((p, idx) => {
 		if (p.bonus !== 'haunt' || !p.hauntSpots?.length) return p
-		// Only another player's building triggers a spot.
+		// Only another player's building triggers a spot (any builder's in
+		// legacy games — see `hauntLegacyAnyBuilder`).
 		const occupied = (v: Vertex) => {
 			const vs = state.vertices[v]
-			return !!vs?.occupied && vs.player !== idx
+			return (
+				!!vs?.occupied && (vs.player !== idx || !!p.hauntLegacyAnyBuilder)
+			)
 		}
 		const remaining: Vertex[] = []
 		const ghosts = [...(p.ghosts ?? [])]

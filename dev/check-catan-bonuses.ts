@@ -1937,6 +1937,14 @@ function testHaunt() {
 		const r = resolveHauntGhosts(own)
 		equal(r.spawned.length, 0, 'own build does not trigger')
 		equal(r.state.players[0].hauntSpots?.length, 1, 'spot kept')
+		// TEMPORARY: legacy games keep the old any-builder rule.
+		const legacy = resolveHauntGhosts({
+			...own,
+			players: own.players.map((p, i) =>
+				i === 0 ? { ...p, hauntLegacyAnyBuilder: true as const } : p
+			),
+		})
+		equal(legacy.spawned.length, 1, 'legacy: own build triggers')
 	}
 
 	// Direct build on a spot by another player → ghost shares the corner with

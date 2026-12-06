@@ -787,6 +787,11 @@ type PlayerState = {
 	lastMagicRound?: number
 	investments?: Partial<Record<Resource, number>>
 	hauntSpots?: Vertex[]
+	// TEMPORARY (revert once every game started before 2026-12-05 has ended):
+	// set by hand on the haunt seat of games in flight when haunt switched to
+	// "another player's build only", so those games keep the old any-builder
+	// rule. Read only by resolveHauntGhosts.
+	hauntLegacyAnyBuilder?: true
 	// Spawned haunt ghosts — off `vertices` so they can share a corner and
 	// never block anything. Read through producersAt.
 	ghosts?: Vertex[]
@@ -3866,10 +3871,13 @@ function resolveHauntGhosts(state: GameState): {
 	const spawned: { player: number; vertex: Vertex }[] = []
 	const players = state.players.map((p, idx) => {
 		if (p.bonus !== 'haunt' || !p.hauntSpots?.length) return p
-		// Only another player's building triggers a spot.
+		// Only another player's building triggers a spot (any builder's in
+		// legacy games — see `hauntLegacyAnyBuilder`).
 		const occupied = (v: Vertex) => {
 			const vs = state.vertices[v]
-			return !!vs?.occupied && vs.player !== idx
+			return (
+				!!vs?.occupied && (vs.player !== idx || !!p.hauntLegacyAnyBuilder)
+			)
 		}
 		const remaining: Vertex[] = []
 		const ghosts = [...(p.ghosts ?? [])]

@@ -8,7 +8,9 @@ silently cost haunt players their spot (game `5f0e8aa2`).
 
 A haunt spot triggers the moment **the spot itself or any neighbor** gets a
 building by **another player** — the haunt player's own builds never trigger
-it (revised 2026-12; originally anyone's build counted). The ghost spawns on the spot
+it (revised 2026-12; originally anyone's build counted). Games already
+in flight at the revision keep the old rule via a temporary hand-set
+`PlayerState.hauntLegacyAnyBuilder` (to be reverted once they end). The ghost spawns on the spot
 and coexists with whatever building is (or later gets) built there. Ghosts are
 fully non-interfering: they never block the distance rule, road chaining, or
 building on their own corner.

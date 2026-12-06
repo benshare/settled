@@ -513,6 +513,11 @@ export type PlayerState = {
 	// players (same model as opponents' hidden VP dev cards). Entries are
 	// consumed as they resolve into `ghosts`.
 	hauntSpots?: Vertex[]
+	// TEMPORARY (revert once every game started before 2026-12-05 has ended):
+	// set by hand on the haunt seat of games in flight when haunt switched to
+	// "another player's build only", so those games keep the old any-builder
+	// rule. Read only by resolveHauntGhosts.
+	hauntLegacyAnyBuilder?: true
 	// `haunt`: spawned ghosts. Kept off `vertices` so a ghost can share its
 	// corner with a real building and never occupies anything — production,
 	// steal, ports and pips read them via `producersAt`.
