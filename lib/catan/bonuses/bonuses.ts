@@ -286,7 +286,7 @@ export const BONUS_POOL: readonly Bonus[] = [
 		description:
 			"You may build on top of another player's pieces — a settlement where theirs stands, a road where theirs runs — wherever you'd otherwise have access.",
 		clarifications: [
-			'Their settlements still break up your longest road.',
+			"Their settlements don't break up your longest road.",
 			'Upgrading your own pieces to cities is unrestricted.',
 		],
 		icon: 'trail-sign-outline',

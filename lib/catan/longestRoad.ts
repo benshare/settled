@@ -8,7 +8,7 @@
 //   revisited (paths can cross themselves).
 // - An opponent building at an interior vertex blocks pass-through (you can
 //   end a trail at that vertex but cannot continue through it). Own
-//   buildings never block.
+//   buildings never block, and nothing blocks a caravaner.
 // - Bonus goes to the player with the strictly longest trail ≥ 5. Ties keep
 //   the current holder; falling below 5 releases the bonus.
 
@@ -51,9 +51,14 @@ function walk(
 ): number {
 	// Opponent building at the head blocks continuation (but the trail is
 	// still valid up to here — `used.size` is the length of the trail that
-	// arrived at `head`).
+	// arrived at `head`). A caravaner's roads run straight through.
 	const vs = vertexStateOf(state, head)
-	if (vs.occupied && vs.player !== playerIdx) return used.size
+	if (
+		vs.occupied &&
+		vs.player !== playerIdx &&
+		state.players[playerIdx]?.bonus !== 'caravaner'
+	)
+		return used.size
 
 	let best = used.size
 	for (const e of boardFor(state.variant).adjacentEdges[head]) {

@@ -42,7 +42,7 @@ ambiguous we leave them as-is (no retroactive rewrite this batch).
   (a settlement where their settlement is, a road where their road is),
   provided you satisfy every normal requirement except that occupancy. Your
   co-located pieces are fully yours (produce, score, extend your longest road,
-  grant ports). Opponents' settlements still break your longest-road count.
+  grant ports). Opponents' settlements never break your longest-road count.
   City upgrading is unrestricted.
 - `mad_scientist` — If you start your turn — checked **before you roll** (in
   `handleRoll`, so the roll's own production never counts) — holding **three or
@@ -291,7 +291,7 @@ player: meIdx, building: 'settlement', placedTurn: round }`, charge normal
   co-location does not block the upgrade.
 - **Reads that must consult the caravan side-maps for the owning caravaner:**
   production (both distribute helpers), `longestRoadFor` (caravan edges are the
-  caravaner's roads; opponents' buildings at shared vertices still break the
+  caravaner's roads; opponents' buildings never break the caravaner's
   trail), `totalVP`, `settlementCountFor` / `cityCountFor` / `canBuildMoreRoads`
   (supply), `playerPortKinds` (a co-located settlement on a port vertex grants
   the port), `stealCandidates` (a co-located piece by the robber makes the
@@ -391,7 +391,7 @@ player: meIdx, building: 'settlement', placedTurn: round }`, charge normal
 - `lib/catan/placement.ts`: caravaner co-location validity; base-map-only
   distance for non-caravaners (unchanged).
 - `lib/catan/longestRoad.ts`: caravan edges count for their owner; opponent
-  buildings at shared vertices still break the trail.
+  buildings never break a caravaner's trail.
 - `lib/catan/dev.ts`: `totalVP` — obelisk = 5; caravan pieces scored.
 - `lib/catan/ports.ts`: `playerPortKinds` consults caravan vertices.
 - `lib/catan/robber.ts`: `stealCandidates` consults caravan vertices.
@@ -438,7 +438,7 @@ the post-initial-placement transition (`pending.zealot`).
 `dev/check-catan-bonuses.ts` — one section per set-4 bonus: zealot parity
 multiplier table (even/odd × each number, ×0/×2), monk window capture +
 keep-⌈half⌉ validity, caravaner co-location validity + longest-road/production
-inclusion + opponent-break, mad-scientist win predicate (incl. the "after
+inclusion + no opponent-break, mad-scientist win predicate (incl. the "after
 roll" boundary and no-exemption discard), slot-jockey bump/reset/jackpot and
 free-build validity, high-priest obelisk gate (no city, one only, ≥1
 settlement, 10-card discard) + VP=5 + city-rate production.

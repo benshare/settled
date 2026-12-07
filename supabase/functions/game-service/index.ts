@@ -3185,7 +3185,12 @@ function longestRoadWalk(
 	used: Set<Edge>
 ): number {
 	const vs = vertexStateOf(state, head)
-	if (vs.occupied && vs.player !== playerIdx) return used.size
+	if (
+		vs.occupied &&
+		vs.player !== playerIdx &&
+		state.players[playerIdx]?.bonus !== 'caravaner'
+	)
+		return used.size
 	let best = used.size
 	for (const e of boardFor(state.variant).adjacentEdges[head]) {
 		if (used.has(e)) continue

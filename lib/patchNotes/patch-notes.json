@@ -292,5 +292,11 @@
 		"notes": [
 			"With the Curse of Power, haunt ghosts no longer count toward your power."
 		]
+	},
+	{
+		"id": "2026-12-07.1",
+		"notes": [
+			"The Caravaner's longest road now runs through other players' settlements instead of being broken by them."
+		]
 	}
 ]

@@ -137,6 +137,25 @@ function testOpponentSettlementSplitsTrail() {
 	equal(longestRoadFor(s, 0), 3, 'opponent split → max sub-chain')
 }
 
+function testCaravanerIgnoresOpponentSettlement() {
+	// Same split as above, but a caravaner's trail runs straight through.
+	let s = withRoads(fresh(), [
+		['6A - 6B', 0],
+		['6B - 6C', 0],
+		['6C - 6D', 0],
+		['6D - 6E', 0],
+		['6E - 6F', 0],
+	])
+	s = withSettlement(s, '6C', 1)
+	s = {
+		...s,
+		players: s.players.map((p, i) =>
+			i === 0 ? { ...p, bonus: 'caravaner' as const } : p
+		),
+	}
+	equal(longestRoadFor(s, 0), 5, 'caravaner passes through opponent')
+}
+
 function testOpponentSettlementOnEndpointTerminatesTrail() {
 	// Opponent settlement at the far endpoint — trail still traverses the
 	// full chain (the settlement blocks continuation beyond, but there's
@@ -260,6 +279,10 @@ function run() {
 		[
 			'testOpponentSettlementSplitsTrail',
 			testOpponentSettlementSplitsTrail,
+		],
+		[
+			'testCaravanerIgnoresOpponentSettlement',
+			testCaravanerIgnoresOpponentSettlement,
 		],
 		[
 			'testOpponentSettlementOnEndpointTerminatesTrail',
