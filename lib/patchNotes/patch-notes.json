@@ -298,5 +298,11 @@
 		"notes": [
 			"The Caravaner's longest road now runs through other players' settlements instead of being broken by them."
 		]
+	},
+	{
+		"id": "2026-12-08.1",
+		"notes": [
+			"The bonuses & curses catalog on the stats screen now includes Set 4."
+		]
 	}
 ]

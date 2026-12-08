@@ -53,6 +53,7 @@ const BONUS_SETS: { set: Bonus['set']; label: string }[] = [
 	{ set: '1', label: 'Set 1' },
 	{ set: '2', label: 'Set 2' },
 	{ set: '3', label: 'Set 3' },
+	{ set: '4', label: 'Set 4' },
 ]
 
 // Player counts behind each GameSize, for the catalog's filter menu. The
