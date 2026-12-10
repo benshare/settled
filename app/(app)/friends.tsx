@@ -1,20 +1,30 @@
-import { contactsAvailable } from '@/lib/contacts'
+import { useAuth } from '@/lib/auth'
+import {
+	contactsAvailable,
+	dismissContactSuggestion,
+	loadContactSuggestions,
+	requestContactsPermission,
+	useContactsPermission,
+	type ContactsPermission,
+} from '@/lib/contacts'
 import { Avatar } from '@/lib/modules/Avatar'
 import { Button } from '@/lib/modules/Button'
 import {
+	ContactSuggestion,
 	IncomingRequest,
 	OutgoingRequest,
 	useFriendsStore,
 } from '@/lib/stores/useFriendsStore'
-import type { Profile } from '@/lib/stores/useProfileStore'
+import { useProfileStore, type Profile } from '@/lib/stores/useProfileStore'
 import { useTheme } from '@/lib/ThemeContext'
 import { ColorScheme, font, radius, spacing } from '@/lib/theme'
 import { Ionicons } from '@expo/vector-icons'
-import { useRouter } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
 	ActivityIndicator,
 	Pressable,
+	Linking,
 	ScrollView,
 	Share,
 	StyleSheet,
@@ -38,6 +48,40 @@ export default function FriendsScreen() {
 	const pendingIncoming = useFriendsStore((s) => s.pendingIncoming)
 	const pendingOutgoing = useFriendsStore((s) => s.pendingOutgoing)
 	const loading = useFriendsStore((s) => s.loading)
+	const contactSuggestions = useFriendsStore((s) => s.contactSuggestions)
+	const { user } = useAuth()
+	const { permission, refresh, setPermission } = useContactsPermission()
+	// Also re-read on focus: the onboarding screen can grant it while this
+	// screen sits mounted underneath.
+	useFocusEffect(
+		useCallback(() => {
+			refresh()
+		}, [refresh])
+	)
+
+	// A grant from the banner or Settings: the launch match found nothing to
+	// read. Deduped, so this is a no-op once a match has run.
+	useEffect(() => {
+		if (permission === 'granted' && user?.id)
+			loadContactSuggestions(user.id, user.phone)
+	}, [permission, user?.id, user?.phone])
+
+	const askForContacts =
+		contactsAvailable &&
+		(permission === 'undetermined' ||
+			permission === 'denied' ||
+			permission === 'blocked')
+
+	// The match ran at launch; anyone befriended or requested since (from
+	// either side) drops out here rather than waiting for the next launch.
+	const suggestion = useMemo(() => {
+		const taken = new Set([
+			...friends.map((f) => f.otherId),
+			...pendingIncoming.map((r) => r.profile.id),
+			...pendingOutgoing.map((r) => r.profile.id),
+		])
+		return contactSuggestions.find((c) => !taken.has(c.id))
+	}, [contactSuggestions, friends, pendingIncoming, pendingOutgoing])
 
 	const showBanner = pendingIncoming.length + pendingOutgoing.length > 0
 
@@ -80,28 +124,18 @@ export default function FriendsScreen() {
 					</View>
 				</View>
 
-				{contactsAvailable && (
-					<Pressable
-						onPress={() => router.push('/find-friends')}
-						style={({ pressed }) => [
-							styles.contactsRow,
-							pressed && styles.pressed,
-						]}
-					>
-						<Ionicons
-							name="people-circle-outline"
-							size={24}
-							color={colors.brand}
-						/>
-						<Text style={styles.contactsLabel}>
-							Find friends from contacts
-						</Text>
-						<Ionicons
-							name="chevron-forward"
-							size={18}
-							color={colors.textMuted}
-						/>
-					</Pressable>
+				{askForContacts && (
+					<EnableContactsBanner
+						blocked={permission === 'blocked'}
+						onResult={setPermission}
+					/>
+				)}
+
+				{suggestion && (
+					<SuggestionBanner
+						key={suggestion.id}
+						suggestion={suggestion}
+					/>
 				)}
 
 				{showBanner && (
@@ -156,6 +190,118 @@ function ManageRequestsBanner({
 					))}
 				</View>
 			)}
+		</View>
+	)
+}
+
+function EnableContactsBanner({
+	blocked,
+	onResult,
+}: {
+	blocked: boolean
+	onResult: (permission: ContactsPermission) => void
+}) {
+	const { colors } = useTheme()
+	const styles = useMemo(() => makeStyles(colors), [colors])
+
+	async function onPress() {
+		if (blocked) {
+			// Picked up by the foreground re-read on the way back.
+			Linking.openSettings()
+			return
+		}
+		const next = await requestContactsPermission().catch(
+			() => 'denied' as const
+		)
+		// Answering here counts as the onboarding, so it never pushes later.
+		if (next === 'granted')
+			useProfileStore.getState().markContactsOnboarded()
+		onResult(next)
+	}
+
+	return (
+		<View style={[styles.banner, styles.row]}>
+			<Ionicons
+				name="people-circle-outline"
+				size={36}
+				color={colors.brand}
+			/>
+			<View style={styles.rowText}>
+				<Text style={styles.enableTitle}>
+					Find your friends on Settled
+				</Text>
+				<Text style={styles.rowContact}>
+					{blocked
+						? 'Turn on contacts access in Settings to see who is already playing.'
+						: 'Turn on contacts to see who is already playing.'}
+				</Text>
+			</View>
+			<Button onPress={onPress} style={styles.rowAction}>
+				{blocked ? 'Settings' : 'Turn on'}
+			</Button>
+		</View>
+	)
+}
+
+function SuggestionBanner({ suggestion }: { suggestion: ContactSuggestion }) {
+	const { user } = useAuth()
+	const { colors } = useTheme()
+	const styles = useMemo(() => makeStyles(colors), [colors])
+	const sendRequest = useFriendsStore((s) => s.sendRequest)
+	const removeContactSuggestion = useFriendsStore(
+		(s) => s.removeContactSuggestion
+	)
+	const [busy, setBusy] = useState(false)
+	const [error, setError] = useState<string | null>(null)
+
+	async function onAdd() {
+		if (!user?.id) return
+		setBusy(true)
+		setError(null)
+		const { error } = await sendRequest(user.id, suggestion.id)
+		setBusy(false)
+		if (error) setError(error)
+		else removeContactSuggestion(suggestion.id)
+	}
+
+	function onDismiss() {
+		if (user?.id) dismissContactSuggestion(user.id, suggestion.id)
+	}
+
+	return (
+		<View style={styles.banner}>
+			<Text style={styles.bannerHeading}>From your contacts</Text>
+			<View style={styles.row}>
+				<Avatar profile={suggestion} size={40} />
+				<View style={styles.rowText}>
+					<Text style={styles.rowUsername} numberOfLines={1}>
+						{suggestion.username}
+					</Text>
+					{!!suggestion.contactName && (
+						<Text style={styles.rowContact} numberOfLines={1}>
+							{suggestion.contactName}
+						</Text>
+					)}
+				</View>
+				<Button
+					onPress={onAdd}
+					loading={busy}
+					disabled={busy}
+					style={styles.rowAction}
+				>
+					Add
+				</Button>
+				<Pressable
+					onPress={onDismiss}
+					disabled={busy}
+					hitSlop={8}
+					style={({ pressed }) => pressed && styles.pressed}
+					accessibilityLabel="Dismiss suggestion"
+				>
+					<Ionicons name="close" size={22} color={colors.textMuted} />
+				</Pressable>
+			</View>
+			{error && <Text style={styles.errorText}>{error}</Text>}
 		</View>
 	)
 }
@@ -301,20 +447,9 @@ function makeStyles(colors: ColorScheme) {
 		pressed: {
 			opacity: 0.7,
 		},
-		contactsRow: {
-			flexDirection: 'row',
-			alignItems: 'center',
-			gap: spacing.sm,
-			borderWidth: 1,
-			borderColor: colors.border,
-			backgroundColor: colors.card,
-			borderRadius: radius.md,
-			paddingHorizontal: spacing.md,
-			paddingVertical: spacing.sm,
-		},
-		contactsLabel: {
-			flex: 1,
+		enableTitle: {
 			fontSize: font.base,
+			fontWeight: '600',
 			color: colors.text,
 		},
 		banner: {
@@ -347,6 +482,13 @@ function makeStyles(colors: ColorScheme) {
 			flex: 1,
 			fontSize: font.md,
 			color: colors.text,
+		},
+		rowText: {
+			flex: 1,
+		},
+		rowContact: {
+			fontSize: font.sm,
+			color: colors.textMuted,
 		},
 		rowAction: {
 			paddingHorizontal: spacing.md,
