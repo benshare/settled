@@ -310,5 +310,12 @@
 		"notes": [
 			"Invite friends to Settled with the new share button on the Friends screen."
 		]
+	},
+	{
+		"id": "2026-12-10.2",
+		"notes": [
+			"Find friends from your contacts: see which of them already play and add them in one tap.",
+			"The Friends screen now suggests contacts who play, one at a time."
+		]
 	}
 ]

@@ -1,6 +1,6 @@
 import { useAdminStore } from '@/lib/admin'
 import { useAuth } from '@/lib/auth'
-import { useContactsOnboarding } from '@/lib/contacts'
+import { useContactsOnboarding, useContactSuggestions } from '@/lib/contacts'
 import { TabBarIcon } from '@/lib/modules/TabBarIcon'
 import { ensurePermissionAndRegister } from '@/lib/notifications'
 import { usePatchNotes } from '@/lib/patchNotes'
@@ -47,6 +47,13 @@ export default function AppLayout() {
 
 	// Last in the queue, one screen at a time.
 	usePatchNotes(pushPromptSettled && !actingAs && !contactsPending)
+
+	// Background, no screen of its own: only waits for onboarding to be done.
+	useContactSuggestions(
+		user?.id,
+		user?.phone,
+		pushPromptSettled && !actingAs && !contactsPending
+	)
 
 	return (
 		<Tabs

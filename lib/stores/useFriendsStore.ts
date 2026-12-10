@@ -50,6 +50,10 @@ type ActionResult = { error: string | null }
 export type ContactMatch =
 	Database['public']['Functions']['match_contacts']['Returns'][number]
 
+// A contact on Settled, offered one at a time on the Friends screen. Filled by
+// `useContactSuggestions` (lib/contacts), not by `loadForUser`.
+export type ContactSuggestion = ContactMatch & { contactName: string }
+
 // Mirrors the per-call cap in `match_contacts` (20261125140000).
 const MATCH_BATCH = 1000
 
@@ -58,6 +62,7 @@ type FriendsStore = {
 	pendingIncoming: IncomingRequest[]
 	pendingOutgoing: OutgoingRequest[]
 	loading: boolean
+	contactSuggestions: ContactSuggestion[]
 
 	loadForUser: (userId: string) => Promise<void>
 	clear: () => void
@@ -73,6 +78,8 @@ type FriendsStore = {
 	matchContacts: (
 		phones: string[]
 	) => Promise<{ matches: ContactMatch[]; error: string | null }>
+	setContactSuggestions: (suggestions: ContactSuggestion[]) => void
+	removeContactSuggestion: (id: string) => void
 }
 
 export const useFriendsStore = create<FriendsStore>((set, get) => ({
@@ -80,6 +87,7 @@ export const useFriendsStore = create<FriendsStore>((set, get) => ({
 	pendingIncoming: [],
 	pendingOutgoing: [],
 	loading: false,
+	contactSuggestions: [],
 
 	async loadForUser(userId) {
 		set({ loading: true })
@@ -200,6 +208,7 @@ export const useFriendsStore = create<FriendsStore>((set, get) => ({
 			pendingIncoming: [],
 			pendingOutgoing: [],
 			loading: false,
+			contactSuggestions: [],
 		})
 	},
 
@@ -363,6 +372,18 @@ export const useFriendsStore = create<FriendsStore>((set, get) => ({
 			a.username.localeCompare(b.username)
 		)
 		return { matches, error: null }
+	},
+
+	setContactSuggestions(contactSuggestions) {
+		set({ contactSuggestions })
+	},
+
+	removeContactSuggestion(id) {
+		set({
+			contactSuggestions: get().contactSuggestions.filter(
+				(s) => s.id !== id
+			),
+		})
 	},
 }))
 

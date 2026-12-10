@@ -13,7 +13,18 @@ Offer, once, to look through the user's contacts for people already on Settled, 
 3. **Search.** Read every phone number, normalize to E.164, call `match_contacts`.
 4. **Suggestions.** Per-person Add and Add all, via `useFriendsStore.sendRequest` (friends-service, so the receiver gets the usual push). Each row is labelled with the contact's name from the device. No matches → a short empty state and Continue.
 
-**Never nag.** `contacts_onboarded_at` is stamped when the screen is _shown_, not answered, so declining, backing out, or killing the app all count. Declining the OS dialog during onboarding just leaves. The Friends-tab row ("Find friends from contacts") is the only way back, and only on demand.
+**Never nag with a screen.** `contacts_onboarded_at` is stamped when the screen is _shown_, not answered, so declining, backing out, or killing the app all count. Declining the OS dialog during onboarding just leaves. Afterwards the only ask is the passive Friends-tab banner below.
+
+## Ongoing suggestions (Friends tab)
+
+**Enable banner.** While the OS permission isn't granted, the top of the Friends screen carries "Find your friends on Settled": **Turn on** fires the OS dialog in place (no explainer screen), or **Settings** once the OS won't ask again. It has no dismiss. A grant here also stamps `contacts_onboarded_at`, so the onboarding screen never follows it. The screen re-reads the permission on focus and on foreground, so a grant from the onboarding screen or from Settings hides the banner and starts a match.
+
+**Suggestions.** After onboarding, `useContactSuggestions` (mounted in `(app)/_layout.tsx`, queued behind the onboarding push) runs the match — only if the OS grant already stands, never prompting, failing silently. Matches land in `useFriendsStore.contactSuggestions`, and the Friends screen offers them one at a time in a banner: **Add** sends a request, **✕** dismisses; either way the next one takes its place. Nothing shows when there are none.
+
+- **Dismissals** are device-local (`authStorage`, per user, last 50). Adding needs no record: the RPC already excludes any pair with a request row.
+- **Staleness** is handled on the screen: anyone who became a friend or entered a request in either direction since launch is skipped, from the store's live lists.
+- **One match per process.** `loadContactSuggestions` is shared by the launch hook and the banner's fresh-grant path and dedupes them; a call that found no grant doesn't count, so a later grant still matches.
+- **Quota.** Each launch spends up to 5000 numbers of the 20 000/day quota; past it the match errors and the banner simply stays empty until the window rolls.
 
 ## Matching (`match_contacts`, migration 20261125140000)
 
