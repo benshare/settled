@@ -16,11 +16,19 @@ import {
 	ActivityIndicator,
 	Pressable,
 	ScrollView,
+	Share,
 	StyleSheet,
 	Text,
 	View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+
+const INVITE_MESSAGE =
+	'Play Catan bonuses and curses with me: https://apps.apple.com/us/app/settled-bonuses-and-curses/id6763673208'
+
+function invite() {
+	Share.share({ message: INVITE_MESSAGE }).catch(() => {})
+}
 
 export default function FriendsScreen() {
 	const router = useRouter()
@@ -38,20 +46,38 @@ export default function FriendsScreen() {
 			<ScrollView contentContainerStyle={styles.container}>
 				<View style={styles.header}>
 					<Text style={styles.title}>Friends</Text>
-					<Pressable
-						onPress={() => router.push('/send-request')}
-						style={({ pressed }) => [
-							styles.addButton,
-							pressed && styles.pressed,
-						]}
-						hitSlop={8}
-					>
-						<Ionicons
-							name="person-add-outline"
-							size={22}
-							color={colors.text}
-						/>
-					</Pressable>
+					<View style={styles.headerActions}>
+						<Pressable
+							onPress={invite}
+							style={({ pressed }) => [
+								styles.addButton,
+								pressed && styles.pressed,
+							]}
+							hitSlop={8}
+							accessibilityLabel="Invite friends to Settled"
+						>
+							<Ionicons
+								name="share-outline"
+								size={22}
+								color={colors.text}
+							/>
+						</Pressable>
+						<Pressable
+							onPress={() => router.push('/send-request')}
+							style={({ pressed }) => [
+								styles.addButton,
+								pressed && styles.pressed,
+							]}
+							hitSlop={8}
+							accessibilityLabel="Add friend"
+						>
+							<Ionicons
+								name="person-add-outline"
+								size={22}
+								color={colors.text}
+							/>
+						</Pressable>
+					</View>
 				</View>
 
 				{contactsAvailable && (
@@ -257,6 +283,10 @@ function makeStyles(colors: ColorScheme) {
 			fontSize: font.xl,
 			fontWeight: '700',
 			color: colors.text,
+		},
+		headerActions: {
+			flexDirection: 'row',
+			gap: spacing.sm,
 		},
 		addButton: {
 			width: 40,

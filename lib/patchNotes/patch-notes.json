@@ -304,5 +304,11 @@
 		"notes": [
 			"The bonuses & curses catalog on the stats screen now includes Set 4."
 		]
+	},
+	{
+		"id": "2026-12-10.1",
+		"notes": [
+			"Invite friends to Settled with the new share button on the Friends screen."
+		]
 	}
 ]
