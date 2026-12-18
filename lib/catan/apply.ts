@@ -32,7 +32,6 @@ import {
 	BUILD_COSTS,
 } from './build'
 import {
-	canBuildMoreSuperCities,
 	canBuildObelisk,
 	canInvest,
 	CARPENTER_COST,
@@ -617,8 +616,6 @@ function applyBuildSuperCity(
 	const vertex = action.vertex
 	const meP = state.players[meIdx]
 	if (meP.bonus !== 'metropolitan') return { error: 'not a metropolitan' }
-	if (!canBuildMoreSuperCities(state, meIdx))
-		return { error: 'super city cap reached' }
 	const vs = vertexStateOf(state, vertex)
 	if (!vs.occupied || vs.player !== meIdx || vs.building !== 'city')
 		return { error: 'must upgrade your own city' }

@@ -3312,26 +3312,6 @@ function populistBonusVPFor(state: GameState, playerIdx: number): number {
 	return n
 }
 
-function superCityCount(state: GameState, playerIdx: number): number {
-	let n = 0
-	for (const v of Object.values(state.vertices)) {
-		if (
-			v?.occupied &&
-			v.player === playerIdx &&
-			v.building === 'super_city'
-		)
-			n += 1
-	}
-	return n
-}
-
-const METROPOLITAN_SUPER_CITY_CAP = 1
-
-function canBuildMoreSuperCities(state: GameState, playerIdx: number): boolean {
-	if (state.players[playerIdx]?.bonus !== 'metropolitan') return false
-	return superCityCount(state, playerIdx) < METROPOLITAN_SUPER_CITY_CAP
-}
-
 const WHEAT_IN_CITY_COST = 2
 
 function metropolitanWheatSwapDelta(
@@ -9232,8 +9212,6 @@ function applyBuildSuperCity(
 	const vertex = action.vertex
 	const meP = state.players[meIdx]
 	if (meP.bonus !== 'metropolitan') return { error: 'not a metropolitan' }
-	if (!canBuildMoreSuperCities(state, meIdx))
-		return { error: 'super city cap reached' }
 	const vs = vertexStateOf(state, vertex)
 	if (!vs.occupied || vs.player !== meIdx || vs.building !== 'city')
 		return { error: 'must upgrade your own city' }

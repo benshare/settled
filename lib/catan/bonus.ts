@@ -407,8 +407,6 @@ export function fortuneTellerTriggersOn(
 
 // --- Metropolitan -----------------------------------------------------------
 
-export const METROPOLITAN_SUPER_CITY_CAP = 1
-
 export function superCityCount(state: GameState, playerIdx: number): number {
 	let n = 0
 	for (const v of Object.values(state.vertices)) {
@@ -420,14 +418,6 @@ export function superCityCount(state: GameState, playerIdx: number): number {
 			n += 1
 	}
 	return n
-}
-
-export function canBuildMoreSuperCities(
-	state: GameState,
-	playerIdx: number
-): boolean {
-	if (state.players[playerIdx]?.bonus !== 'metropolitan') return false
-	return superCityCount(state, playerIdx) < METROPOLITAN_SUPER_CITY_CAP
 }
 
 // One-directional wheat → ore swap: the metropolitan player may pay up to
