@@ -131,8 +131,12 @@ import {
 	type PlayerState,
 	type ResourceHand,
 	type SelectBonusHand,
+	SETUP_PLACED_TURN,
 } from '../lib/catan/types'
-import { isValidSettlementVertex } from '../lib/catan/placement'
+import {
+	applyPlacementDraft,
+	isValidSettlementVertex,
+} from '../lib/catan/placement'
 
 function assert(cond: unknown, msg: string): asserts cond {
 	if (!cond) throw new Error(`assert: ${msg}`)
@@ -1275,6 +1279,29 @@ function testLiquidatableTargets() {
 	)
 }
 
+// Setup pieces are liquidatable on seat 0's very first turn, which is round 0
+// — the same number the round counter holds during placement.
+function testSetupPiecesLiquidatableRoundZero() {
+	const s = { ...baseState(), round: 0 }
+	const placed = applyPlacementDraft(s, 0, [
+		{ vertex: '1A' as Vertex, edge: '1A - 1B' },
+	])
+	assert(
+		placed.vertices['1A']?.occupied &&
+			placed.vertices['1A'].placedTurn === SETUP_PLACED_TURN,
+		'setup settlement is stamped SETUP_PLACED_TURN'
+	)
+	const targets = liquidatableTargets(placed, 0)
+	assert(
+		targets.some((t) => t.kind === 'settlement' && t.vertex === '1A'),
+		'setup settlement is liquidatable in round 0'
+	)
+	assert(
+		targets.some((t) => t.kind === 'road' && t.edge === '1A - 1B'),
+		'setup road is liquidatable in round 0'
+	)
+}
+
 // A player's two offered bonuses are always distinct, and no bonus or curse is
 // offered to two players while the pool is big enough for the table. Set 3 (7
 // bonuses) with 4 players is the oversubscribed case: cross-player repeats are
@@ -2269,6 +2296,10 @@ function main() {
 		['set2: scout', testScout],
 		['set2: accountant liquidation gate', testAccountantLiquidation],
 		['set2: accountant liquidatable targets', testLiquidatableTargets],
+		[
+			'set2: accountant setup pieces in round 0',
+			testSetupPiecesLiquidatableRoundZero,
+		],
 		['set3: plutocrat', testPlutocrat],
 		['set3: smith', testSmith],
 		['set3: merchant', testMerchant],

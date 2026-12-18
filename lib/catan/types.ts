@@ -16,9 +16,12 @@ import type { DevCardId } from './devCards'
 import { isTimeoutOption, timeoutLabel, type TimeoutOption } from './timeout'
 
 // `placedTurn` is the value of `GameState.round` at the moment a piece was
-// placed. Initial-placement pieces are stamped with 0; main-phase builds are
-// stamped with the current round. Used by the accountant bonus to gate
-// liquidation ("not the same turn the piece was bought").
+// placed; main-phase builds are stamped with the current round. Used by the
+// accountant bonus to gate liquidation ("not the same turn it was bought").
+// Initial-placement pieces are stamped SETUP_PLACED_TURN (-1), not 0: the
+// first main turn is also round 0, so a 0 stamp read as "bought this turn"
+// on seat 0's first turn. Rows from before the change still carry 0.
+export const SETUP_PLACED_TURN = -1
 
 // 'standard' = 19-hex board (2-4 players); 'expanded' = 30-hex 5-6 player
 // extension board. Chosen automatically from player count, not user config.

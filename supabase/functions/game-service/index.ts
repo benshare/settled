@@ -5543,6 +5543,11 @@ function applyStartingGrant(
 // `place_start` apply a second pair on top of the first.
 type PlacedPiece = { state: GameState; events: unknown[] }
 
+// Mirror of lib/catan/types.ts SETUP_PLACED_TURN: setup pieces predate round
+// 0, which is also the first main turn, so the accountant can liquidate them
+// on seat 0's first turn.
+const SETUP_PLACED_TURN = -1
+
 function placeSettlementPiece(
 	state: GameState,
 	meIdx: number,
@@ -5569,7 +5574,7 @@ function placeSettlementPiece(
 					occupied: true as const,
 					player: meIdx,
 					building: 'settlement' as const,
-					placedTurn: state.round,
+					placedTurn: SETUP_PLACED_TURN,
 				},
 			},
 			players: granted ? granted.players : state.players,
@@ -5604,7 +5609,7 @@ function placeRoadPiece(
 				[edge]: {
 					occupied: true as const,
 					player: meIdx,
-					placedTurn: state.round,
+					placedTurn: SETUP_PLACED_TURN,
 				},
 			},
 		},

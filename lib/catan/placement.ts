@@ -13,6 +13,7 @@ import { canPlaceUnderPower, settlementKeepsYouthOK } from './curses'
 import type { GameEvent } from '../stores/useGamesStore'
 import {
 	edgeStateOf,
+	SETUP_PLACED_TURN,
 	vertexStateOf,
 	type GameState,
 	type ResourceHand,
@@ -181,13 +182,13 @@ export function applyPlacementDraft(
 			occupied: true,
 			player: playerIdx,
 			building: 'settlement',
-			placedTurn: state.round,
+			placedTurn: SETUP_PLACED_TURN,
 		}
 		if (entry.edge === undefined) continue
 		edges[entry.edge] = {
 			occupied: true,
 			player: playerIdx,
-			placedTurn: state.round,
+			placedTurn: SETUP_PLACED_TURN,
 		}
 	}
 	return { ...state, vertices, edges }
@@ -213,7 +214,7 @@ export function orderedPlacementPairs(
 
 // Which of its owner's setup settlements each vertex is (1st / 2nd), for the
 // board's I/II labels. Read from the event log rather than the pieces: both
-// settlements are stamped `placedTurn` 0, and the back-to-back seat's second
+// settlements carry the same `placedTurn`, and the back-to-back seat's second
 // is whichever pair it nominated, not the one drafted second.
 export function setupSettlementOrdinals(
 	events: readonly GameEvent[]
