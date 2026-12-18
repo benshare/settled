@@ -1293,6 +1293,47 @@ function testLiquidatableTargets() {
 	)
 }
 
+// A building touching the robber's hex can't be liquidated; its roads can.
+function testLiquidationRobberBlock() {
+	const s = { ...baseState(), round: 3 }
+	const board = boardFor(s.variant)
+	const state: GameState = {
+		...s,
+		robber: board.adjacentHexes['1A'][0],
+		vertices: {
+			...s.vertices,
+			'1A': {
+				occupied: true,
+				player: 0,
+				building: 'city',
+				placedTurn: 0,
+			},
+		},
+		edges: {
+			...s.edges,
+			'1A - 1B': { occupied: true, player: 0, placedTurn: 0 },
+		},
+	}
+	const targets = liquidatableTargets(state, 0)
+	assert(
+		!targets.some((t) => t.kind !== 'road' && t.vertex === '1A'),
+		'a city on the robber hex is not liquidatable'
+	)
+	assert(
+		targets.some((t) => t.kind === 'road' && t.edge === '1A - 1B'),
+		'a road by the robber is still liquidatable'
+	)
+	const away = board.hexes.find(
+		(h) => !board.adjacentHexes['1A'].includes(h)
+	)!
+	assert(
+		liquidatableTargets({ ...state, robber: away }, 0).some(
+			(t) => t.kind === 'city' && t.vertex === '1A'
+		),
+		'the city is liquidatable once the robber moves away'
+	)
+}
+
 // Setup pieces are liquidatable on seat 0's very first turn, which is round 0
 // — the same number the round counter holds during placement.
 function testSetupPiecesLiquidatableRoundZero() {
@@ -2310,6 +2351,7 @@ function main() {
 		['set2: scout', testScout],
 		['set2: accountant liquidation gate', testAccountantLiquidation],
 		['set2: accountant liquidatable targets', testLiquidatableTargets],
+		['set2: accountant robber block', testLiquidationRobberBlock],
 		[
 			'set2: accountant setup pieces in round 0',
 			testSetupPiecesLiquidatableRoundZero,

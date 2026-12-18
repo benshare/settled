@@ -329,5 +329,11 @@
 		"notes": [
 			"Metropolitan players can now upgrade any number of cities into Super Cities."
 		]
+	},
+	{
+		"id": "2026-12-18.3",
+		"notes": [
+			"The accountant can no longer liquidate a settlement or city next to the robber."
+		]
 	}
 ]

@@ -676,7 +676,8 @@ export const SCOUT_PEEK_SIZE = 2
 // Liquidate one of your own pieces back into its full resource cost. Cannot
 // liquidate something placed this turn. Cannot liquidate a road that, removed,
 // would split the player's road-network into multiple components such that two
-// of their buildings are no longer road-connected.
+// of their buildings are no longer road-connected. Cannot liquidate a building
+// on a hex the robber sits on.
 //
 // Pieces on the board only — dev cards were liquidatable in the original set-2
 // design and are not any more, on either side.
@@ -729,6 +730,15 @@ export function roadLiquidationBlocked(
 	return endpointHeld(a) && endpointHeld(b)
 }
 
+// True if a building at `vertex` touches the robber's hex: it can't be
+// liquidated while the robber sits there. Roads are unaffected.
+export function robberBlocksLiquidation(
+	state: GameState,
+	vertex: Vertex
+): boolean {
+	return boardFor(state.variant).adjacentHexes[vertex].includes(state.robber)
+}
+
 // One tap on the board — the whole set of things that can be liquidated.
 export type LiquidationTarget =
 	| { kind: 'road'; edge: Edge }
@@ -767,6 +777,7 @@ export function liquidatableTargets(
 		// An obelisk (high_priest) is terminal and not liquidatable; one bonus per
 		// player means an accountant never holds one, but the type must be sound.
 		if (vs.building === 'obelisk') continue
+		if (robberBlocksLiquidation(state, vid as Vertex)) continue
 		out.push({ kind: vs.building, vertex: vid as Vertex })
 	}
 	return out

@@ -65,6 +65,7 @@ export const BONUS_POOL: readonly Bonus[] = [
 		clarifications: [
 			"You can't liquidate something the same turn it was built.",
 			"You can't liquidate a road if it would disconnect your pieces.",
+			"You can't liquidate a settlement or city next to the robber.",
 		],
 		icon: 'calculator-outline',
 		set: '2',

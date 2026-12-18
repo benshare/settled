@@ -3619,6 +3619,10 @@ function roadLiquidationBlocked(
 	return endpointHeld(a) && endpointHeld(b)
 }
 
+function robberBlocksLiquidation(state: GameState, vertex: Vertex): boolean {
+	return boardFor(state.variant).adjacentHexes[vertex].includes(state.robber)
+}
+
 // --- Set 3 bonus helpers (must match lib/catan/bonus) ----------------------
 
 // Plutocrat: bump every resource gained ≥ 2 of by 50% (floor).
@@ -9487,6 +9491,7 @@ function applyLiquidate(
 	if (!vs.occupied || vs.player !== meIdx) return invalid
 	if (vs.building !== target.kind) return invalid
 	if (vs.placedTurn >= state.round) return invalid
+	if (robberBlocksLiquidation(state, target.vertex)) return invalid
 
 	const refund =
 		target.kind === 'settlement'

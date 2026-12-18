@@ -49,6 +49,7 @@ import {
 	resolveHauntGhosts,
 	ROAD_REFUND,
 	roadLiquidationBlocked,
+	robberBlocksLiquidation,
 	SETTLEMENT_REFUND,
 	SUPER_CITY_REFUND,
 } from './bonus'
@@ -891,6 +892,7 @@ function applyLiquidate(
 	if (!vs.occupied || vs.player !== meIdx) return invalid
 	if (vs.building !== target.kind) return invalid
 	if (vs.placedTurn >= state.round) return invalid
+	if (robberBlocksLiquidation(state, target.vertex)) return invalid
 
 	const refund =
 		target.kind === 'settlement'
