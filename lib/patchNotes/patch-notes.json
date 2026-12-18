@@ -323,5 +323,11 @@
 		"notes": [
 			"The accountant can now liquidate starting pieces on the first player's opening turn."
 		]
+	},
+	{
+		"id": "2026-12-18.2",
+		"notes": [
+			"Metropolitan players can now upgrade any number of cities into Super Cities."
+		]
 	}
 ]

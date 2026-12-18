@@ -13,7 +13,6 @@ import {
 } from './board'
 import {
 	BRICKLAYER_COST,
-	canBuildMoreSuperCities,
 	canScoutAffordDevCard,
 	FENCE_COST,
 	FENCE_UPGRADE_COST,
@@ -560,7 +559,7 @@ export function isValidBuildSuperCityVertex(
 	playerIdx: number,
 	vertex: Vertex
 ): boolean {
-	if (!canBuildMoreSuperCities(state, playerIdx)) return false
+	if (state.players[playerIdx]?.bonus !== 'metropolitan') return false
 	const vs = vertexStateOf(state, vertex)
 	if (!vs.occupied || vs.player !== playerIdx || vs.building !== 'city') {
 		return false

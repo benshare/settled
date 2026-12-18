@@ -14,7 +14,6 @@ import { RESOURCES, type Hex, type Resource } from '@/lib/catan/board'
 import type { BonusId, CurseId } from '@/lib/catan/bonuses'
 import { curseById } from '@/lib/catan/bonuses'
 import {
-	canBuildMoreSuperCities,
 	canInvest,
 	forgerTokenHex,
 	isOwnFence,
@@ -2086,7 +2085,6 @@ function useGameScreenState(gameId: string) {
 		!!gameState &&
 		!!myPlayer &&
 		myPlayer.bonus === 'metropolitan' &&
-		canBuildMoreSuperCities(gameState, meIdx) &&
 		validBuildSuperCityVertices(gameState, meIdx).length > 0 &&
 		superCityCanAfford
 	// A fence is an ordinary build, so it rides `canBuildBasic` (main turn or

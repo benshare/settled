@@ -32,7 +32,7 @@ PlayerStrip bonus badge, GameOverOverlay scoreboard line per bonus VP).
   total.
 - `metropolitan` — new "super_city" building kind, upgrades from a city
   for the standard city cost (2 wheat + 3 ore). Worth 3 VP, distributes
-  3 per adjacent producing hex. Cap of 1 per player. Also: when paying
+  3 per adjacent producing hex. No cap. Also: when paying
   for a city OR super_city, the player may replace N of the 2 wheat
   in the cost with N additional ore (one-directional wheat → ore).
 - `curio_collector` — when a 2 or 12 is rolled and the player gained
@@ -93,7 +93,7 @@ PlayerStrip bonus badge, GameOverOverlay scoreboard line per bonus VP).
 - `forgerActive(p): boolean` and `forgerHexFor(state, idx): Hex | null`.
 - `accountantRefundFor(target): ResourceHand` — full cost of the
   liquidated piece.
-- `superCityCount(state, idx): number`, `canBuildMoreSuperCities(state, idx): boolean`.
+- `superCityCount(state, idx): number`.
 
 ## Per-bonus implementation notes
 
@@ -272,10 +272,9 @@ cards: DevCardId[] }`. Only the owner can act; others see a "waiting
 - `BUILD_COSTS.city` unchanged (2 wheat + 3 ore). Super city upgrade
   cost = same (2 wheat + 3 ore).
 - New build kind handling:
-    - `canBuildMoreSuperCities(state, idx) = bonus === 'metropolitan' && superCityCount(state, idx) < 1`.
     - `isValidBuildSuperCityVertex(state, idx, vertex)`: vertex must be
-      the player's city; bonus must be metropolitan; cap not reached;
-      passes power curse check.
+      the player's city; bonus must be metropolitan; passes power
+      curse check. No cap (a one-per-player cap was dropped).
     - Action `build_super_city { game_id, vertex, swap_wheat_to_ore?: number }`.
       Wheat↔ore swap also available on `build_city`. Validate non-
       negative swap; affordability checked with adjusted cost.
@@ -370,7 +369,7 @@ cards: DevCardId[] }`. Only the owner can act; others see a "waiting
 - `lib/catan/board.ts`: `VERTEX_BUILDINGS` adds `'super_city'`.
 - `lib/catan/build.ts`:
     - `BUILD_COSTS` keyed by `BuildKind` (unchanged).
-    - New `canBuildMoreSuperCities`, `isValidBuildSuperCityVertex`,
+    - New `isValidBuildSuperCityVertex`,
       `validBuildSuperCityVertices`. New `BuildKind` member
       `'super_city'`? — no; super_city is a separate action with its
       own validity helpers, not on the build bar's existing kinds.

@@ -11,12 +11,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Modal } from '../modules/Modal'
 import type { Profile } from '../stores/useProfileStore'
 import { colors, font, radius, spacing } from '../theme'
-import {
-	carpenterVPOf,
-	METROPOLITAN_SUPER_CITY_CAP,
-	SLOT_JACKPOT,
-	superCityCount,
-} from './bonus'
+import { carpenterVPOf, SLOT_JACKPOT, superCityCount } from './bonus'
 import {
 	bonusById,
 	bonusClarificationsFor,
@@ -397,16 +392,15 @@ function PiecesBlock({
 					used={cities}
 					cap={maxCitiesFor(curse)}
 				/>
-				{/* A super city is its own one-piece supply, and upgrading a city
-				    into one hands a city back — so without this the city count
-				    would tick up for no visible reason. */}
+				{/* Super cities have no supply, so this counts those built:
+				    upgrading a city into one hands a city back, and without
+				    it the city count would tick up for no visible reason. */}
 				{isMetropolitan && (
 					<PieceCount
 						icon="castle"
 						label="Super city"
 						color={color}
 						used={superCityCount(gameState, playerIdx)}
-						cap={METROPOLITAN_SUPER_CITY_CAP}
 					/>
 				)}
 			</View>
@@ -425,8 +419,21 @@ function PieceCount({
 	label: string
 	color: string
 	used: number
-	cap: number
+	// Omitted for an uncapped piece: shows the number built instead.
+	cap?: number
 }) {
+	if (cap === undefined) {
+		return (
+			<View style={styles.piece}>
+				<MaterialCommunityIcons name={icon} size={20} color={color} />
+				<Text style={styles.pieceValue}>
+					{used}
+					<Text style={styles.pieceCap}> built</Text>
+				</Text>
+				<Text style={styles.pieceLabel}>{label}</Text>
+			</View>
+		)
+	}
 	const left = Math.max(0, cap - used)
 	return (
 		<View style={styles.piece}>

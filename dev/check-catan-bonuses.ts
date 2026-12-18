@@ -29,7 +29,6 @@ import {
 	applyShepherdPayout,
 	gamblerModeFor,
 	canTapKnight,
-	canBuildMoreSuperCities,
 	carpenterVPOf,
 	curioCollectorTriggers,
 	curioPickSize,
@@ -105,6 +104,7 @@ import {
 	canAffordPurchase,
 	canUseBricklayer,
 	effectiveCostFor,
+	isValidBuildSuperCityVertex,
 	shouldUseBricklayer,
 	standardCostOf,
 } from '../lib/catan/build'
@@ -955,7 +955,6 @@ function testCurioCollector() {
 
 function testMetropolitan() {
 	const s = setBonus(baseState(), 0, 'metropolitan')
-	assert(canBuildMoreSuperCities(s, 0), 'fresh metropolitan can build super')
 	const withSuper: GameState = {
 		...s,
 		vertices: {
@@ -966,11 +965,26 @@ function testMetropolitan() {
 				building: 'super_city',
 				placedTurn: 0,
 			},
+			'1C': {
+				occupied: true,
+				player: 0,
+				building: 'city',
+				placedTurn: 0,
+			},
 		},
 	}
+	// No cap: a second city upgrades even with a super city standing.
 	assert(
-		!canBuildMoreSuperCities(withSuper, 0),
-		'cap reached after first super'
+		isValidBuildSuperCityVertex(withSuper, 0, '1C'),
+		'second super city allowed'
+	)
+	assert(
+		!isValidBuildSuperCityVertex(
+			setBonus(withSuper, 0, 'carpenter'),
+			0,
+			'1C'
+		),
+		'non-metropolitan cannot build super'
 	)
 	equal(superCityCount(withSuper, 0), 1, 'super_city count')
 	// Wheat → ore swap.
