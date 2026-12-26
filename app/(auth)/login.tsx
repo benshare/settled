@@ -21,11 +21,15 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 const DEV_TEST_USERNAMES = ['ben', 'testuser1', 'testuser2', 'testuser3']
 const DEV_TEST_PASSWORD = 'testpassword'
 
-// App Store reviewer bypass: typing this phone number signs in as ben's
-// account without sending an SMS. The `reviewer-login` edge function mints the
+// SMS bypasses: typing one of these numbers signs into the paired account
+// without sending an SMS — '1234567890' is the App Store reviewer (ben's
+// account), the other Papa_Bear. The `reviewer-login` edge function mints the
 // session server-side and hands back tokens; no credential for the account
 // exists in this bundle. Active in release builds.
-const REVIEWER_PHONE_DIGITS = '1234567890'
+const BYPASS_ACCOUNTS: Record<string, 'reviewer' | 'papa_bear' | undefined> = {
+	'1234567890': 'reviewer',
+	'4159901227': 'papa_bear',
+}
 const REVIEWER_KEY = 'a2f6f1c4-reviewer-settled-2c9b7d3e'
 
 export default function LoginScreen() {
@@ -79,15 +83,20 @@ export default function LoginScreen() {
 		setLoading(true)
 		setError(null)
 
-		if (digits === REVIEWER_PHONE_DIGITS) {
+		const bypassAccount =
+			BYPASS_ACCOUNTS[digits.replace(/^1(?=\d{10}$)/, '')]
+		if (bypassAccount) {
 			const { data, error } = await supabase.functions.invoke(
 				'reviewer-login',
-				{ headers: { 'x-reviewer-key': REVIEWER_KEY } }
+				{
+					headers: { 'x-reviewer-key': REVIEWER_KEY },
+					body: { account: bypassAccount },
+				}
 			)
 			if (error || !data?.access_token) {
 				setLoading(false)
 				setError(
-					error?.message ?? data?.error ?? 'reviewer sign-in failed'
+					error?.message ?? data?.error ?? 'bypass sign-in failed'
 				)
 				return
 			}
@@ -98,7 +107,7 @@ export default function LoginScreen() {
 				})
 			if (sessionError || !sessionData.session?.user) {
 				setLoading(false)
-				setError(sessionError?.message ?? 'reviewer sign-in failed')
+				setError(sessionError?.message ?? 'bypass sign-in failed')
 				return
 			}
 			const profile = await useProfileStore
